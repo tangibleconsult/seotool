@@ -1,0 +1,37 @@
+# Fly.io hosting (about $4/month: always-on 512 MB machine + 1 GB disk).
+# One-time: install flyctl, then in this folder run:
+#   fly launch --copy-config --no-deploy        (pick a unique app name when asked)
+#   fly volumes create seo_data --size 1
+#   fly secrets set APP_PASSWORD="choose-a-password"
+#   fly deploy
+app = "seo-aio-audit"
+primary_region = "den"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DATA_DIR = "/data"
+  HOST = "0.0.0.0"
+  PORT = "8765"
+  TZ = "America/Denver"
+
+[[mounts]]
+  source = "seo_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8765
+  force_https = true
+  auto_stop_machines = "off"     # stay on so the weekly scans run
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

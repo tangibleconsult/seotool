@@ -1,0 +1,8 @@
+data/
+reports/
+__pycache__/
+demo/
+*.csv
+seo_config.json
+gsc-service-account.json
+.git/

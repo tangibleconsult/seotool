@@ -1,0 +1,12 @@
+data/
+reports/
+__pycache__/
+*.pyc
+secrets.json
+.app_secret
+*.csv
+*.csv.v2
+gsc-service-account.json
+*.json.key
+.env
+seo-tool.zip

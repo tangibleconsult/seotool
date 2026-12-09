@@ -1,0 +1,17 @@
+# One-click hosting on Render: Dashboard > New > Blueprint > pick this repository.
+# You'll be asked for APP_PASSWORD (the password to sign in to the app). API keys are added later on the app's Connections page.
+services:
+  - type: web
+    name: seo-aio-audit
+    runtime: docker
+    plan: starter            # always on, so the weekly scans run; the free plan sleeps and has no disk
+    healthCheckPath: /healthz
+    disk:
+      name: seo-data
+      mountPath: /data       # sites, settings, history, reports, link accounts, PR list, keys
+      sizeGB: 1
+    envVars:
+      - key: APP_PASSWORD
+        sync: false
+      - key: TZ
+        value: America/Denver   # weekly scans run on this clock; change to your time zone

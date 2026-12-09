@@ -1,0 +1,5 @@
+# All optional: the audit itself needs only Python. These switch on the connections.
+google-auth>=2.0      # Google Search Console
+requests>=2.28        # Google Search Console
+anthropic>=0.70       # Claude-written fixes, keyword ideas, trends
+pytrends>=4.9         # Google Trends (unofficial)

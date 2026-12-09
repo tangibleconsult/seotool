@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__REPORT_TITLE__</title>
+<link rel="icon" href="__BRAND_FAVICON__">
+<style>
+:root {
+  color-scheme: light;
+  __BRAND_LIGHT__
+  --good: #0aac23; --good-ink: #006c10; --warn: #fbb315; --warn-ink: #8a5a00; --serious: #f18a59; --crit: #dc3c3d; --crit-ink: #b42324;
+  --notice: #6b7f99; --code-bg: #f3f5f3; --shadow: 0 1px 2px rgba(14,20,17,.04), 0 8px 24px rgba(14,20,17,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    __BRAND_DARK__
+    --good-ink: #4fd364; --warn-ink: #fbb315; --crit-ink: #f07a7b; --notice: #9aaac0; --code-bg: #0f1411; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  __BRAND_DARK__
+  --good-ink: #4fd364; --warn-ink: #fbb315; --crit-ink: #f07a7b; --notice: #9aaac0; --code-bg: #0f1411; --shadow: none;
+}
+/* brand band */
+.brandbar { display: flex; align-items: center; gap: 10px 22px; flex-wrap: wrap; padding: 12px max(4vw, 16px); color: var(--band-ink);
+  background: color-mix(in srgb, var(--band) 86%, transparent); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 5; font-size: 16.5px; }
+.brandbar .tag { color: var(--band-2); font-size: 13px; margin-right: auto; }
+.bb-nav { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; font-size: 14.5px; font-weight: 600; flex: 1 1 auto; }
+.bb-nav a { color: var(--band-2); } .bb-nav a:hover { color: var(--band-ink); text-decoration: none; }
+.bb-nav form { margin: 0 0 0 auto; }
+.bb-scan { min-height: 38px; padding: 6px 18px; border-radius: 99px; border: 0; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 700; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(4,20,10,.12), 0 6px 18px color-mix(in srgb, var(--primary) 28%, transparent); }
+.brandbar:has(.bb-nav) .tag { display: none; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.55 Inter, "SF Pro Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 28px 16px 80px; }
+header.top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 18px; }
+h1 { font-size: 26px; margin: 0; letter-spacing: -.02em; } h1#site a { color: var(--ink); }
+.sub { color: var(--ink-2); font-size: 13.5px; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+.note { border-left: 3px solid var(--primary); background: var(--surface); border-radius: 8px; padding: 10px 14px; color: var(--ink-2); font-size: 13.5px; margin-bottom: 18px; }
+.note b { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 99px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+
+/* Local / speed / connections */
+.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.checks li { display: flex; gap: 10px; align-items: baseline; }
+.checks .ok { color: var(--good-ink); font-weight: 700; width: 16px; } .checks .no { color: var(--crit-ink); font-weight: 700; width: 16px; }
+.checks small { color: var(--ink-3); }
+.nap { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13.5px; } .nap dt { color: var(--ink-2); } .nap dd { margin: 0; }
+.pill { white-space: nowrap; display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
+.pill.good { color: var(--good-ink); } .pill.bad { color: var(--crit-ink); } .pill.mid { color: var(--warn-ink); }
+.spark { vertical-align: middle; }
+.bignum { font-size: 34px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+
+/* KPI */
+.kpis { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.kpi .label { font-size: 12.5px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.kpi .val { font-size: 30px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.kpi.hero .val { font-size: 44px; }
+.kpi.hero { border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  background: radial-gradient(ellipse 260px 160px at 85% -20%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 72%), var(--surface); }
+.kpi.hero .bar-mini i { background: var(--primary) !important; }
+.kpi .grade { font-size: 15px; font-weight: 600; color: var(--ink-2); margin-left: 6px; }
+.delta { font-size: 12.5px; margin-top: 2px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.delta.up { color: var(--good-ink); } .delta.down { color: var(--crit-ink); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.bar-mini { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 10px; overflow: hidden; }
+.bar-mini > i { display: block; height: 100%; border-radius: 3px; }
+
+.grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; margin-bottom: 16px; }
+.chart-wrap { position: relative; }
+.grid2 > * { min-width: 0; }
+.chart-wrap svg { display: block; max-width: 100%; }
+.legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--ink-2); margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+svg text { fill: var(--ink-3); font-size: 11px; font-family: inherit; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; white-space: nowrap; z-index: 5; }
+.tip b { font-variant-numeric: tabular-nums; }
+.empty { color: var(--ink-3); font-size: 13px; padding: 24px 0; text-align: center; }
+
+.areas .grp { font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 6px; display: flex; align-items: center; gap: 6px; }
+.areas .grp + .row { margin-top: 0; }
+.arow { display: grid; grid-template-columns: 120px 1fr 44px; gap: 10px; align-items: center; padding: 4px 0; cursor: default; }
+.arow .name { font-size: 13px; }
+.arow .track { height: 12px; background: var(--surface-2); border-radius: 4px; position: relative; }
+.arow .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+.arow .pct { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.arow:hover .name { text-decoration: underline; }
+
+/* AI answers + local grid + alerts */
+.yes { color: var(--good-ink); font-weight: 700; } .no2 { color: var(--muted); }
+.aicell { font-size: 13px; } .aicell details summary { cursor: pointer; color: var(--accent); font-size: 12.5px; }
+.aicell .snip { font-size: 12.5px; color: var(--muted); max-width: 360px; margin-top: 4px; }
+.lgrid { display: inline-grid; gap: 4px; margin: 6px 0 10px; } .lgrid span { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff; }
+.lgrid .r1 { background: #0aac23; } .lgrid .r2 { background: #7cbf2a; } .lgrid .r3 { background: #e0a100; } .lgrid .r4 { background: #e2622b; } .lgrid .r0 { background: #c23435; }
+.lgrid .c { outline: 3px solid var(--ink); outline-offset: 2px; }
+.alerts { border-left: 4px solid var(--crit); margin-bottom: 16px; } .alerts h2 { margin: 0 0 6px; font-size: 16px; } .alerts ul { margin: 0; padding-left: 20px; }
+/* tabs */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 8px 0 14px; flex-wrap: wrap; }
+.tab { border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 550; padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--primary); }
+.tab .count { font-size: 12px; color: var(--ink-3); margin-left: 4px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: none; font: inherit; font-size: 13px; padding: 6px 11px; color: var(--ink-2); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+input.search { flex: 1; min-width: 180px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13.5px; }
+
+/* severity badge */
+.sev { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sev .dot { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff; }
+.sev.critical { color: var(--crit-ink); } .sev.critical .dot { background: var(--crit); }
+.sev.warning { color: var(--warn-ink); } .sev.warning .dot { background: var(--warn); color: #3a2a00; }
+.sev.notice { color: var(--notice); } .sev.notice .dot { background: var(--notice); }
+.cat { font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+.cat::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.cat.seo::before { background: var(--seo); } .cat.aio::before { background: var(--aio); }
+
+/* issue list */
+.issue { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin-bottom: 8px; }
+.issue > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; }
+.issue > summary::-webkit-details-marker { display: none; }
+.issue .rank { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.issue .t { font-weight: 600; }
+.issue .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 3px; font-size: 12.5px; color: var(--ink-2); }
+.issue .n { font-size: 13px; color: var(--ink-2); text-align: right; white-space: nowrap; }
+.issue .n b { color: var(--ink); font-size: 15px; }
+.issue .body { padding: 0 14px 14px 50px; }
+.why { color: var(--ink-2); font-size: 13.5px; margin: 0 0 10px; }
+.affected { border-top: 1px solid var(--line); }
+.aff { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.aff .u { font-size: 13px; word-break: break-all; display: flex; gap: 8px; justify-content: space-between; align-items: baseline; }
+.aff .d { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; word-break: break-word; }
+.more { margin-top: 10px; }
+
+/* fixes */
+.fix { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.fix .fh { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; background: var(--surface-2); font-size: 12px; color: var(--ink-2); }
+.fix .fh b { color: var(--ink); font-weight: 600; }
+.fix pre { margin: 0; padding: 10px 12px; background: var(--code-bg); font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; }
+.fix .txt { padding: 10px 12px; font-size: 13.5px; white-space: pre-wrap; }
+.fix .fn { padding: 6px 12px 9px; font-size: 12px; color: var(--ink-2); border-top: 1px dashed var(--line); }
+.copy { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; font: inherit; font-size: 12px; padding: 3px 9px; cursor: pointer; }
+.items { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--ink-2); word-break: break-all; }
+
+/* pages table */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+th { font-size: 12px; color: var(--ink-2); font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr { cursor: pointer; } tbody tr:hover { background: var(--surface-2); }
+td.url { max-width: 440px; word-break: break-all; }
+td.url small { display: block; color: var(--ink-3); word-break: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 440px; }
+.score { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.score i { width: 36px; height: 5px; border-radius: 3px; background: var(--surface-2); position: relative; overflow: hidden; display: inline-block; }
+.score i > s { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+.st-bad { color: var(--crit-ink); font-weight: 600; }
+
+/* drawer */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 20; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100%); background: var(--bg); border-left: 1px solid var(--line); z-index: 21; transform: translateX(100%); transition: transform .2s ease; overflow-y: auto; }
+.drawer.open { transform: none; } .scrim.open { display: block; }
+.drawer .dh { position: sticky; top: 0; background: var(--bg); padding: 16px 18px 12px; border-bottom: 1px solid var(--line); z-index: 2; }
+.drawer .dh h3 { margin: 0; font-size: 15px; word-break: break-all; }
+.drawer .db { padding: 14px 18px 40px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chip { font-size: 12px; background: var(--surface-2); border-radius: 6px; padding: 3px 8px; color: var(--ink-2); }
+.pi { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.pi .ph { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pi .ph .t { font-weight: 600; }
+.close { position: absolute; right: 14px; top: 14px; }
+
+.changes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.chg h3 { font-size: 14px; margin: 0 0 8px; }
+.chg ul { margin: 0; padding-left: 18px; font-size: 13px; } .chg li { margin: 3px 0; word-break: break-word; }
+.chg li small { color: var(--ink-3); }
+.site-issue { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+footer { margin-top: 40px; color: var(--ink-3); font-size: 12.5px; }
+
+
+.weekly { margin-bottom: 16px; }
+.wk { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.wk ul, .wk ol { margin: 0; padding-left: 20px; } .wk li { margin: 4px 0; }
+.kpis.gsc { grid-template-columns: repeat(5, 1fr); }
+.kpis.gsc .val { font-size: 26px; }
+.sec { margin-bottom: 14px; } .sec .tablewrap { border: 0; }
+.connect ol { padding-left: 20px; } .connect li { margin: 6px 0; }
+table.plain tbody tr { cursor: default; } table.plain td { vertical-align: top; }
+code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.intent { font-size: 11.5px; font-weight: 650; padding: 2px 7px; border-radius: 5px; white-space: nowrap; background: var(--surface-2); color: var(--ink-2); }
+.intent.lead { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good-ink); }
+.intent.question { background: color-mix(in srgb, var(--seo) 16%, transparent); color: var(--accent); }
+.srcs { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; } .srcs span { font-size: 11px; color: var(--ink-3); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.kd { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; max-width: 420px; }
+.kchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+@media (max-width: 980px) { .kpis.gsc { grid-template-columns: repeat(2, 1fr); } .wk { grid-template-columns: 1fr; } }
+@media (max-width: 980px) {
+  .kpis { grid-template-columns: repeat(3, 1fr); }
+  .grid2, .changes { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi.hero { grid-column: span 2; }
+  .issue .body { padding-left: 14px; }
+  .issue > summary { grid-template-columns: 1fr auto; } .issue .rank { display: none; }
+  .arow { grid-template-columns: 96px 1fr 40px; }
+}
+@media print { .tabs, .filters, .btn, .copy { display: none !important; } .tabpanel { display: block !important; } }
+</style>
+</head>
+<body>
+<header class="brandbar">__BRAND_WORDMARK__<span class="tag">__BRAND_TAGLINE__</span><!--APPNAV--></header>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="sub">SEO &amp; AI search audit</div>
+      <h1 id="site"></h1>
+      <div class="sub" id="runinfo"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="csvBtn" type="button">Download issues (CSV)</button>
+      <button class="btn" id="themeBtn" type="button" aria-label="Toggle dark mode">◐ Theme</button>
+    </div>
+  </header>
+
+  <div class="note"><b>How to read this:</b> scores measure how well the site is built for search engines (SEO) and AI answer engines such as Google AI Overviews, ChatGPT, Perplexity and Copilot (AIO). They are <b>not ranking positions</b>. For real rankings, clicks and impressions, compare against Google Search Console and Bing Webmaster Tools. <span id="truncNote"></span></div>
+
+  <section class="card weekly" id="weekly" hidden></section>
+  <section class="card alerts" id="alertsBox" hidden></section>
+
+  <section class="kpis" id="kpis" aria-label="Summary scores"></section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Score trend</h2>
+      <div class="legend"><span><i class="swatch" style="background:var(--seo)"></i>SEO</span><span><i class="swatch" style="background:var(--aio)"></i>AIO</span></div>
+      <div class="chart-wrap" id="trend"></div>
+    </div>
+    <div class="card areas">
+      <h2>Health by area <span class="sub" style="font-weight:400">· share of pages with no issues in that area</span></h2>
+      <div id="areas"></div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="issues" aria-selected="true">Fix list<span class="count" id="cIssues"></span></button>
+    <button class="tab" role="tab" data-tab="pages" aria-selected="false">Pages<span class="count" id="cPages"></span></button>
+    <button class="tab" role="tab" data-tab="sitefix" aria-selected="false">Site-wide fixes<span class="count" id="cSite"></span></button>
+    <button class="tab" role="tab" data-tab="rankings" aria-selected="false">Rankings<span class="count" id="cRank"></span></button>
+    <button class="tab" role="tab" data-tab="aivis" aria-selected="false">AI answers<span class="count" id="cAi"></span></button>
+    <button class="tab" role="tab" data-tab="keywords" aria-selected="false">Keywords<span class="count" id="cKw"></span></button>
+    <button class="tab" role="tab" data-tab="trust" aria-selected="false">Trust<span class="count" id="cTrust"></span></button>
+    <button class="tab" role="tab" data-tab="local" aria-selected="false">Local<span class="count" id="cLocal"></span></button>
+    <button class="tab" role="tab" data-tab="links" aria-selected="false">Backlinks<span class="count" id="cLinks"></span></button>
+    <button class="tab" role="tab" data-tab="accounts" aria-selected="false">Link accounts<span class="count" id="cAcc"></span></button>
+    <button class="tab" role="tab" data-tab="pr" aria-selected="false">PR<span class="count" id="cPr"></span></button>
+    <button class="tab" role="tab" data-tab="speed" aria-selected="false">Speed<span class="count" id="cSpeed"></span></button>
+    <button class="tab" role="tab" data-tab="changes" aria-selected="false">Since last run<span class="count" id="cChanges"></span></button>
+    <button class="tab" role="tab" data-tab="connect" aria-selected="false">Connections<span class="count" id="cConn"></span></button>
+  </nav>
+
+  <section class="tabpanel" id="tab-issues">
+    <div class="filters">
+      <div class="seg" data-f="cat"><button aria-pressed="true" data-v="all">All</button><button data-v="seo" aria-pressed="false">SEO</button><button data-v="aio" aria-pressed="false">AIO</button></div>
+      <div class="seg" data-f="sev"><button aria-pressed="true" data-v="all">Any severity</button><button data-v="critical" aria-pressed="false">Critical</button><button data-v="warning" aria-pressed="false">Warning</button><button data-v="notice" aria-pressed="false">Notice</button></div>
+      <input class="search" id="issueSearch" type="search" placeholder="Filter by issue or URL…">
+    </div>
+    <p class="sub" style="margin:-4px 0 12px">Sorted by impact: severity × number of pages affected. Open an issue to see every affected page and its fix.</p>
+    <div id="issueList"></div>
+  </section>
+
+  <section class="tabpanel" id="tab-pages" hidden>
+    <div class="filters">
+      <input class="search" id="pageSearch" type="search" placeholder="Filter pages by URL or title…">
+      <div class="seg" data-f="pstatus"><button aria-pressed="true" data-v="all">All pages</button><button data-v="crit" aria-pressed="false">With critical issues</button><button data-v="err" aria-pressed="false">Errors (4xx/5xx)</button></div>
+    </div>
+    <div class="tablewrap"><table id="pageTable">
+      <thead><tr>
+        <th data-k="url">Page</th><th data-k="status" class="num">Status</th><th data-k="seo" class="num">SEO</th><th data-k="aio" class="num">AIO</th>
+        <th data-k="crit" class="num">Critical</th><th data-k="warn" class="num">Warnings</th><th data-k="note" class="num">Notices</th><th data-k="words" class="num">Words</th>
+      </tr></thead><tbody></tbody></table></div>
+    <p class="sub" id="pageCountNote"></p>
+  </section>
+
+  <section class="tabpanel" id="tab-sitefix" hidden>
+    <div class="card" style="margin-bottom:12px"><h2>Site-wide issues</h2><div id="siteIssues"></div></div>
+    <div id="siteFixes"></div>
+  </section>
+
+  <section class="tabpanel" id="tab-rankings" hidden><div id="rankings"></div></section>
+  <section class="tabpanel" id="tab-aivis" hidden><div id="aivis"></div></section>
+  <section class="tabpanel" id="tab-keywords" hidden><div id="keywords"></div></section>
+  <section class="tabpanel" id="tab-trust" hidden><div id="trust"></div></section>
+  <section class="tabpanel" id="tab-local" hidden><div id="local"></div></section>
+  <section class="tabpanel" id="tab-links" hidden><div id="links"></div></section>
+  <section class="tabpanel" id="tab-accounts" hidden><div id="accounts"></div></section>
+  <section class="tabpanel" id="tab-pr" hidden><div id="pr"></div></section>
+  <section class="tabpanel" id="tab-speed" hidden><div id="speed"></div></section>
+  <section class="tabpanel" id="tab-changes" hidden><div id="changes"></div></section>
+  <section class="tabpanel" id="tab-connect" hidden><div id="connect"></div></section>
+
+  <footer id="foot"></footer>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-label="Page details"></aside>
+
+<script id="report-data" type="application/json">__REPORT_DATA__</script>
+<script>
+(function () {
+  "use strict";
+  const D = JSON.parse(document.getElementById("report-data").textContent);
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const W = { critical: 20, warning: 8, notice: 3 };
+  const SEV_ORDER = { critical: 0, warning: 1, notice: 2 };
+  const SEV_ICON = { critical: "✕", warning: "!", notice: "i" };
+  const SEV_LABEL = { critical: "Critical", warning: "Warning", notice: "Notice" };
+  const grade = s => s >= 90 ? "A" : s >= 80 ? "B" : s >= 70 ? "C" : s >= 60 ? "D" : "F";
+  const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
+  const sevBadge = s => `<span class="sev ${s}"><span class="dot" aria-hidden="true">${SEV_ICON[s]}</span>${SEV_LABEL[s]}</span>`;
+  const catBadge = c => `<span class="cat ${c}">${c.toUpperCase()}</span>`;
+  const shortUrl = u => { try { const x = new URL(u); return (x.pathname + x.search) || "/"; } catch (e) { return u; } };
+
+  // theme toggle
+  try { const t = localStorage.getItem("seoaudit-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  $("#themeBtn").onclick = () => {
+    const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const nxt = cur === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = nxt;
+    try { localStorage.setItem("seoaudit-theme", nxt); } catch (e) {}
+    drawTrend();
+  };
+
+  // header
+  $("#site").innerHTML = `<a href="${esc(D.site)}" target="_blank" rel="noopener">${esc(D.host)}</a>`;
+  $("#runinfo").textContent = `${fmtDate(D.date)} · ${D.pages.length} URLs checked in ${D.duration}s · ${D.sitemap_count} URLs in sitemap` + (D.ai_used ? ` · ${D.ai_used} pages rewritten by Claude` : "");
+  if (D.truncated) $("#truncNote").innerHTML = ` <b>Crawl limit reached</b> at ${D.max_pages} pages; run with a higher <code>--max-pages</code> to cover the whole site.`;
+  document.title = `${D.host} · ${D.brand_name || "SEO & AIO Audit"}`;
+
+  // KPIs
+  const H = D.history || [];
+  const prev = H.length > 1 ? H[H.length - 2] : null;
+  const deltaHtml = (cur, old, goodUp = true, unit = "") => {
+    if (old == null) return `<div class="delta">First run</div>`;
+    const d = cur - old;
+    if (d === 0) return `<div class="delta">No change vs ${fmtDate(prev.date)}</div>`;
+    const good = goodUp ? d > 0 : d < 0;
+    return `<div class="delta ${good ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d)}${unit} vs ${fmtDate(prev.date)}</div>`;
+  };
+  const S = D.scores, C = D.counts;
+  const scoreTile = (label, val, key, color, hero) => `
+    <div class="card kpi${hero ? " hero" : ""}"><div class="label">${color ? `<i class="swatch" style="background:var(${color})"></i>` : ""}${label}</div>
+      <div class="val">${val}<span class="grade">${grade(val)}</span></div>
+      ${deltaHtml(val, prev ? prev[key] : null)}
+      <div class="bar-mini"><i style="width:${val}%;background:${color ? `var(${color})` : "var(--ink-2)"}"></i></div></div>`;
+  const countTile = (sev, key) => `
+    <div class="card kpi"><div class="label">${sevBadge(sev)}</div><div class="val">${(C[sev] || 0).toLocaleString()}</div>
+      ${deltaHtml(C[sev] || 0, prev ? prev[key] : null, false)}</div>`;
+  $("#kpis").innerHTML = scoreTile("Overall score", S.overall, "overall", null, true) + scoreTile("SEO health", S.seo, "seo", "--seo") +
+    scoreTile("AI search readiness (AIO)", S.aio, "aio", "--aio") + countTile("critical", "critical") + countTile("warning", "warning") + countTile("notice", "notice");
+
+  // Trend chart
+  function drawTrend() {
+    const el = $("#trend");
+    const pts = H.map(h => ({ date: h.date, seo: h.seo, aio: h.aio }));
+    el.innerHTML = "";
+    const w = el.clientWidth || 600, h = 210, m = { l: 30, r: 64, t: 10, b: 26 };
+    const iw = w - m.l - m.r, ih = h - m.t - m.b;
+    const x = i => m.l + (pts.length === 1 ? iw / 2 : (i * iw) / (pts.length - 1));
+    const y = v => m.t + ih - (v / 100) * ih;
+    let s = `<svg width="${w}" height="${h}" role="img" aria-label="SEO and AIO score over time">`;
+    [0, 25, 50, 75, 100].forEach(v => {
+      s += `<line x1="${m.l}" x2="${w - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/>`;
+      s += `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    });
+    const step = Math.max(1, Math.ceil(pts.length / 6));
+    pts.forEach((p, i) => { if (i % step === 0 || i === pts.length - 1) s += `<text x="${x(i)}" y="${h - 6}" text-anchor="middle">${esc(new Date(p.date).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</text>`; });
+    [["seo", "--seo", "SEO"], ["aio", "--aio", "AIO"]].forEach(([k, c, lab]) => {
+      if (pts.length > 1) s += `<path d="${pts.map((p, i) => (i ? "L" : "M") + x(i) + " " + y(p[k])).join(" ")}" fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      pts.forEach((p, i) => { s += `<circle cx="${x(i)}" cy="${y(p[k])}" r="4" fill="var(${c})" stroke="var(--surface)" stroke-width="2"/>`; });
+      const last = pts[pts.length - 1];
+      s += `<text x="${x(pts.length - 1) + 8}" y="${y(last[k]) + 4}" style="fill:var(--ink);font-weight:600">${lab} ${last[k]}</text>`;
+    });
+    s += `<line id="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" stroke="var(--ink-3)" stroke-dasharray="3 3" style="display:none"/>`;
+    s += `<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hit"/></svg><div class="tip" id="tip"></div>`;
+    if (pts.length < 2) s += `<div class="sub" style="margin-top:6px">The trend line fills in after your next weekly run.</div>`;
+    el.innerHTML = s;
+    const tip = $("#tip", el), xh = $("#xh", el);
+    $("#hit", el).addEventListener("mousemove", ev => {
+      const r = el.getBoundingClientRect();
+      const mx = ev.clientX - r.left;
+      let i = pts.length === 1 ? 0 : Math.round(((mx - m.l) / iw) * (pts.length - 1));
+      i = Math.max(0, Math.min(pts.length - 1, i));
+      const p = pts[i];
+      xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.style.display = "";
+      tip.innerHTML = `<div style="color:var(--ink-2);margin-bottom:3px">${esc(fmtDate(p.date))}</div>
+        <div><i class="swatch" style="background:var(--seo)"></i> SEO <b>${p.seo}</b></div><div><i class="swatch" style="background:var(--aio)"></i> AIO <b>${p.aio}</b></div>`;
+      tip.style.display = "block";
+      const tx = Math.min(x(i) + 12, w - tip.offsetWidth - 4);
+      tip.style.left = (tx < x(i) + 12 ? x(i) - tip.offsetWidth - 12 : tx) + "px";
+      tip.style.top = (m.t + 8) + "px";
+    });
+    $("#hit", el).addEventListener("mouseleave", () => { tip.style.display = "none"; xh.style.display = "none"; });
+  }
+  drawTrend();
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawTrend, 120); });
+
+  // Areas
+  (function () {
+    const groups = { seo: "SEO", aio: "AI search (AIO)" };
+    let s = "";
+    Object.entries(groups).forEach(([cat, label]) => {
+      s += `<div class="grp"><i class="swatch" style="background:var(--${cat})"></i>${label}</div>`;
+      D.scores.areas.filter(a => a.cat === cat).forEach(a => {
+        s += `<div class="arow" title="${a.failing} page(s) have issues in ${esc(a.area)}${a.site ? " · plus a site-wide issue" : ""}">
+          <span class="name">${esc(a.area)}</span>
+          <span class="track"><span class="fill" style="width:${Math.max(a.pass, 1)}%;background:var(--${cat})"></span></span>
+          <span class="pct">${a.pass}%</span></div>`;
+      });
+    });
+    $("#areas").innerHTML = s;
+  })();
+
+  // Fix rendering
+  function fixHtml(f) {
+    if (!f) return "";
+    const id = "f" + Math.random().toString(36).slice(2, 9);
+    const label = f.label || (f.kind === "code" ? "Paste-ready fix" : f.kind === "steps" ? "How to fix" : "Suggested fix");
+    const body = f.kind === "code" ? `<pre id="${id}">${esc(f.value)}</pre>` : `<div class="txt" id="${id}">${esc(f.value)}</div>`;
+    const copy = f.kind !== "steps" ? `<button class="copy" data-copy="${id}" type="button">Copy</button>` : "";
+    return `<div class="fix"><div class="fh"><b>${esc(label)}</b>${copy}</div>${body}${f.note ? `<div class="fn">${esc(f.note)}</div>` : ""}</div>`;
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    const t = document.getElementById(b.dataset.copy).textContent;
+    const done = () => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1400); };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done)); else fallbackCopy(t, done);
+  });
+  function fallbackCopy(t, cb) { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); cb(); } catch (e) {} ta.remove(); }
+
+  // Group issues by type
+  const groups = {};
+  D.pages.forEach(p => p.issues.forEach(i => {
+    (groups[i.id] = groups[i.id] || { ...D.catalog[i.id], id: i.id, pages: [] }).pages.push({ url: p.url, issue: i });
+  }));
+  D.site_issues.forEach(i => { (groups[i.id] = groups[i.id] || { ...D.catalog[i.id], id: i.id, pages: [] }).pages.push({ url: "Site-wide", issue: i, site: true }); });
+  const groupList = Object.values(groups).map(g => ({ ...g, impact: W[g.sev] * (g.pages.some(p => p.site) ? Math.max(10, D.pages.length / 4) : g.pages.length) }))
+    .sort((a, b) => b.impact - a.impact || SEV_ORDER[a.sev] - SEV_ORDER[b.sev]);
+  $("#cIssues").textContent = groupList.length;
+
+  const F = { cat: "all", sev: "all", q: "", pstatus: "all" };
+  $$(".seg").forEach(seg => seg.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    $$("button", seg).forEach(x => x.setAttribute("aria-pressed", x === b));
+    F[seg.dataset.f] = b.dataset.v;
+    seg.dataset.f === "pstatus" ? renderPages() : renderIssues();
+  }));
+  $("#issueSearch").addEventListener("input", e => { F.q = e.target.value.toLowerCase(); renderIssues(); });
+
+  function renderIssues() {
+    const list = groupList.filter(g => (F.cat === "all" || g.cat === F.cat) && (F.sev === "all" || g.sev === F.sev) &&
+      (!F.q || g.title.toLowerCase().includes(F.q) || g.pages.some(p => p.url.toLowerCase().includes(F.q))));
+    if (!list.length) { $("#issueList").innerHTML = `<div class="empty">No issues match these filters.</div>`; return; }
+    $("#issueList").innerHTML = list.map((g, idx) => {
+      const pages = F.q ? g.pages.filter(p => p.url.toLowerCase().includes(F.q) || g.title.toLowerCase().includes(F.q)) : g.pages;
+      const n = g.pages.some(p => p.site) ? "site-wide" : `<b>${g.pages.length}</b> page${g.pages.length === 1 ? "" : "s"}`;
+      return `<details class="issue" data-id="${g.id}"><summary>
+        <span class="rank">${idx + 1}</span>
+        <div><div class="t">${esc(g.title)}</div><div class="meta">${sevBadge(g.sev)} ${catBadge(g.cat)} <span>${esc(g.area)}</span></div></div>
+        <div class="n">${n}</div></summary>
+        <div class="body"><p class="why">${esc(g.why)}</p><div class="affected" data-limit="25"></div></div></details>`;
+    }).join("");
+    $$("#issueList details").forEach(d => d.addEventListener("toggle", () => { if (d.open) fillAffected(d, list.find(g => g.id === d.dataset.id)); }, { once: false }));
+  }
+  function fillAffected(d, g) {
+    const box = $(".affected", d);
+    if (box.dataset.filled) return;
+    const limit = 25;
+    const pages = F.q ? g.pages.filter(p => p.url.toLowerCase().includes(F.q) || g.title.toLowerCase().includes(F.q)) : g.pages;
+    const draw = n => {
+      box.innerHTML = pages.slice(0, n).map(p => `<div class="aff">
+        <div class="u">${p.site ? "<b>Site-wide</b>" : `<a href="#" data-page="${esc(p.url)}">${esc(p.url)}</a>`}</div>
+        ${p.issue.detail ? `<div class="d">${esc(p.issue.detail)}</div>` : ""}
+        ${p.issue.items ? `<ul class="items">${p.issue.items.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join("")}${p.issue.item_count > 12 ? `<li>…and ${p.issue.item_count - 12} more</li>` : ""}</ul>` : ""}
+        ${fixHtml(p.issue.fix)}</div>`).join("") +
+        (pages.length > n ? `<button class="btn more" type="button">Show ${Math.min(100, pages.length - n)} more of ${pages.length - n}</button>` : "");
+      const more = $(".more", box); if (more) more.onclick = () => draw(n + 100);
+      box.dataset.filled = 1;
+    };
+    draw(limit);
+  }
+  renderIssues();
+
+  // Pages table
+  const rows = D.pages.map(p => ({
+    ...p, crit: p.issues.filter(i => i.sev === "critical").length, warn: p.issues.filter(i => i.sev === "warning").length,
+    note: p.issues.filter(i => i.sev === "notice").length,
+  }));
+  $("#cPages").textContent = rows.length;
+  let sortK = "crit", sortDir = -1;
+  $$("#pageTable th").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k; if (sortK === k) sortDir *= -1; else { sortK = k; sortDir = k === "url" ? 1 : (k === "seo" || k === "aio") ? 1 : -1; }
+    renderPages();
+  }));
+  $("#pageSearch").addEventListener("input", e => { F.pq = e.target.value.toLowerCase(); renderPages(); });
+  const scoreCell = (v, c) => `<span class="score">${v}<i><s style="width:${v}%;background:var(--${c})"></s></i></span>`;
+  function renderPages() {
+    let r = rows.filter(p => (!F.pq || p.url.toLowerCase().includes(F.pq) || (p.title || "").toLowerCase().includes(F.pq)) &&
+      (F.pstatus === "all" || (F.pstatus === "crit" && p.crit) || (F.pstatus === "err" && (p.status >= 400 || p.status === 0))));
+    r.sort((a, b) => { const x = a[sortK], y = b[sortK]; return (typeof x === "string" ? x.localeCompare(y) : (x || 0) - (y || 0)) * sortDir || b.crit - a.crit; });
+    const shown = r.slice(0, 1000);
+    $("#pageTable tbody").innerHTML = shown.map(p => `<tr data-page="${esc(p.url)}">
+      <td class="url">${esc(shortUrl(p.url))}<small>${p.redirect_to ? "→ redirects to " + esc(shortUrl(p.redirect_to)) : esc(p.title || (p.is_html ? "(no title)" : ""))}</small></td>
+      <td class="num ${p.status >= 400 || p.status === 0 ? "st-bad" : ""}">${p.status || "—"}</td>
+      <td class="num">${p.redirect_to ? "—" : scoreCell(p.seo, "seo")}</td><td class="num">${p.redirect_to || p.aio == null ? "—" : scoreCell(p.aio, "aio")}</td>
+      <td class="num">${p.crit || ""}</td><td class="num">${p.warn || ""}</td><td class="num">${p.note || ""}</td><td class="num">${p.is_html ? p.words.toLocaleString() : ""}</td></tr>`).join("");
+    $("#pageCountNote").textContent = r.length > 1000 ? `Showing 1,000 of ${r.length} pages. Use the filter to narrow down.` : `${r.length} page(s).`;
+  }
+  renderPages();
+
+  // Drawer
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-page]");
+    if (!t) return;
+    e.preventDefault(); openPage(t.dataset.page);
+  });
+  function openPage(url) {
+    const p = rows.find(r => r.url === url); if (!p) return;
+    const iss = [...p.issues].sort((a, b) => SEV_ORDER[a.sev] - SEV_ORDER[b.sev]);
+    $("#drawer").innerHTML = `<div class="dh"><button class="btn close" type="button" id="closeD">Close</button>
+      <div class="sub">Page detail</div><h3 style="padding-right:70px"><a href="${esc(p.final_url)}" target="_blank" rel="noopener">${esc(p.url)}</a></h3>
+      <div class="chips"><span class="chip">Status ${p.status || "—"}</span><span class="chip">SEO ${p.seo}</span><span class="chip">AIO ${p.aio == null ? "—" : p.aio}</span>
+      ${p.is_html ? `<span class="chip">${p.words.toLocaleString()} words</span><span class="chip">${(p.time_ms / 1000).toFixed(2)}s response</span><span class="chip">${p.inlinks} internal links in</span>
+      <span class="chip">Schema: ${p.schema.length ? esc(p.schema.join(", ")) : "none"}</span>` : ""}</div></div>
+      <div class="db">${iss.length ? iss.map(i => `<div class="pi"><div class="ph">${sevBadge(i.sev)} ${catBadge(i.cat)} <span class="t">${esc(i.title)}</span></div>
+        <p class="why" style="margin:6px 0 0">${esc(i.why)}</p>${i.detail ? `<div class="d" style="font-size:13px;margin-top:6px">${esc(i.detail)}</div>` : ""}
+        ${i.items ? `<ul class="items">${i.items.slice(0, 20).map(x => `<li>${esc(x)}</li>`).join("")}${i.item_count > 20 ? `<li>…and ${i.item_count - 20} more</li>` : ""}</ul>` : ""}
+        ${fixHtml(i.fix)}</div>`).join("") : `<div class="empty">No issues found on this page.</div>`}</div>`;
+    $("#drawer").classList.add("open"); $("#scrim").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false");
+    $("#drawer").scrollTop = 0;
+    $("#closeD").onclick = closeDrawer;
+  }
+  function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); }
+  $("#scrim").onclick = closeDrawer;
+  addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+  // Site-wide
+  $("#cSite").textContent = D.site_issues.length;
+  $("#siteIssues").innerHTML = D.site_issues.length ? D.site_issues.map(i => `<div class="site-issue">
+      <div style="min-width:92px">${sevBadge(i.sev)}</div><div><div><b>${esc(i.title)}</b> ${catBadge(i.cat)}</div>
+      <div class="why" style="margin:2px 0 0">${esc(i.why)}</div>${i.detail ? `<div class="d" style="font-size:13px;margin-top:4px">${esc(i.detail)}</div>` : ""}
+      ${i.items ? `<ul class="items">${i.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${fixHtml(i.fix)}</div></div>`).join("")
+    : `<div class="empty">No site-wide issues. robots.txt, sitemap and AI crawler access look good.</div>`;
+  const sf = D.site_fixes.filter(f => f.show);
+  $("#siteFixes").innerHTML = sf.map(f => `<div class="card" style="margin-bottom:12px"><h2>${esc(f.title)}</h2>
+    ${fixHtml({ kind: "code", value: f.value, note: f.note, label: "Paste-ready file" })}</div>`).join("");
+
+  // Changes
+  const ch = D.changes;
+  $("#cChanges").textContent = ch ? `+${ch.new_count} / −${ch.fixed_count}` : "";
+  const chList = (arr, total) => arr.length ? `<ul>${arr.slice(0, 150).map(x => `<li>${esc(x.title)} <small>${x.url === "site" ? "site-wide" : esc(shortUrl(x.url))}</small></li>`).join("")}${total > 150 ? `<li><small>…and ${total - 150} more</small></li>` : ""}</ul>` : `<div class="empty">None</div>`;
+  $("#changes").innerHTML = ch ? `<p class="sub">Compared with the run on ${esc(fmtDate(ch.since))}.</p><div class="changes">
+      <div class="card chg"><h3>${sevBadge("critical").replace("Critical", "")} ${ch.new_count} new issue${ch.new_count === 1 ? "" : "s"}</h3>${chList(ch.new, ch.new_count)}</div>
+      <div class="card chg"><h3 style="color:var(--good-ink)">✓ ${ch.fixed_count} fixed</h3>${chList(ch.fixed, ch.fixed_count)}</div></div>`
+    : `<div class="card empty">This is the first audit of ${esc(D.host)}. Next week this tab lists every new and fixed issue.</div>`;
+
+  // CSV
+  $("#csvBtn").onclick = () => {
+    const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const lines = [["page", "category", "severity", "area", "issue", "detail", "fix", "fix_note"].join(",")];
+    D.site_issues.forEach(i => lines.push(["(site-wide)", i.cat.toUpperCase(), i.sev, i.area, i.title, i.detail, i.fix ? i.fix.value : "", i.fix ? i.fix.note : ""].map(q).join(",")));
+    D.pages.forEach(p => p.issues.forEach(i => lines.push([p.url, i.cat.toUpperCase(), i.sev, i.area, i.title, i.detail, i.fix ? i.fix.value : "", i.fix ? i.fix.note : ""].map(q).join(","))));
+    const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `seo-aio-issues-${D.host}-${D.date.slice(0, 10)}.csv`; a.click();
+  };
+
+  // Tabs
+  $$(".tab").forEach(t => t.addEventListener("click", () => {
+    $$(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
+    $$(".tabpanel").forEach(p => p.hidden = p.id !== "tab-" + t.dataset.tab);
+  }));
+
+  // ---------------- Weekly review
+  if (D.summary && (D.summary.points.length || D.summary.actions.length)) {
+    $("#weekly").hidden = false;
+    $("#weekly").innerHTML = `<div class="wk"><div><h2>This week</h2><ul>${D.summary.points.length ? D.summary.points.map(p => `<li>${esc(p)}</li>`).join("") : "<li>First scan of this site. From next week this lists what improved, what slipped and what's new.</li>"}</ul></div>
+      <div><h2>Do next</h2><ol>${D.summary.actions.map(p => `<li>${esc(p)}</li>`).join("")}</ol></div></div>`;
+  }
+  const num = v => v == null ? "—" : Number(v).toLocaleString();
+  const pct = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
+  const chg = (cur, old, lowerBetter) => {
+    if (cur == null || old == null || cur === old) return `<span class="delta">no change</span>`;
+    const d = +(cur - old).toFixed(1), good = lowerBetter ? d < 0 : d > 0;
+    return `<span class="delta ${good ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d).toLocaleString()}</span>`;
+  };
+  const posChange = c => c == null ? `<span class="delta">new</span>` : c === 0 ? `<span class="delta">–</span>` :
+    `<span class="delta ${c > 0 ? "up" : "down"}">${c > 0 ? "▲" : "▼"} ${Math.abs(c)}</span>`;
+  const pageLink = u => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(shortUrl(u))}</a>` : "—";
+  const table = (cols, rows) => `<div class="tablewrap"><table class="plain"><thead><tr>${cols.map(c => `<th class="${c[2] || ""}">${c[0]}</th>`).join("")}</tr></thead>
+    <tbody>${rows.length ? rows.map(r => `<tr>${cols.map(c => `<td class="${c[2] || ""}">${c[1](r)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${cols.length}" class="empty">None this period</td></tr>`}</tbody></table></div>`;
+
+  // ---------------- Rankings
+  (function () {
+    const R = D.rankings || { gsc: { connected: false }, bing: { connected: false } };
+    const g = R.gsc || {}, b = R.bing || {};
+    $("#cRank").textContent = g.connected ? num(g.totals.clicks) + " clicks" : "";
+    if (g.connected) {
+      const t = g.totals, p = g.prev_totals;
+      $("#kpis").insertAdjacentHTML("afterend", `<section class="kpis gsc" aria-label="Google Search Console">
+        <div class="card kpi"><div class="label">Google clicks · 28 days</div><div class="val">${num(t.clicks)}</div>${chg(t.clicks, p.clicks)}</div>
+        <div class="card kpi"><div class="label">Impressions</div><div class="val">${num(t.impressions)}</div>${chg(t.impressions, p.impressions)}</div>
+        <div class="card kpi"><div class="label">Average position</div><div class="val">${t.position ?? "—"}</div>${chg(t.position, p.position, true)}</div>
+        <div class="card kpi"><div class="label">Click-through rate</div><div class="val">${pct(t.ctr)}</div>${chg(+(t.ctr * 100).toFixed(1), +(p.ctr * 100).toFixed(1))}</div>
+        <div class="card kpi"><div class="label">Queries you appear for</div><div class="val">${num(g.query_count)}</div><div class="delta">${esc(g.period[0])} to ${esc(g.period[1])}</div></div>
+      </section>`);
+    }
+    const qCols = [["Search query", r => esc(r.query)], ["Position", r => r.position ?? "—", "num"], ["Change", r => posChange(r.change), "num"],
+      ["Clicks", r => num(r.clicks), "num"], ["Impressions", r => num(r.impressions), "num"], ["CTR", r => pct(r.ctr), "num"], ["Ranking page", r => pageLink(r.page)]];
+    let h = "";
+    const T = R.tracked || { keywords: [] };
+    const RH = D.rank_history || [];
+    const spark = kw => {
+      const pts = RH.map(x => x.ranks[kw] ? (x.ranks[kw].s ?? x.ranks[kw].g) : null);
+      const vals = pts.filter(v => v != null);
+      if (vals.length < 2) return `<span class="sub">${vals.length ? "1 week" : "—"}</span>`;
+      const w = 80, hh = 22, max = Math.max(...vals, 10), min = 1, n = pts.length;
+      const xy = pts.map((v, i) => v == null ? null : [4 + i * (w - 8) / Math.max(1, n - 1), 3 + (v - min) / Math.max(1, max - min) * (hh - 6)]).filter(Boolean);
+      return `<svg class="spark" width="${w}" height="${hh}" role="img" aria-label="Position history: ${vals.join(", ")}"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${xy.map(p => p.join(",")).join(" ")}"/>${xy.length ? `<circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="2.5" fill="var(--accent)"/>` : ""}</svg>`;
+    };
+    const posPill = v => v == null ? `<span class="pill">not in top 100</span>` : `<span class="pill ${v <= 3 ? "good" : v <= 10 ? "mid" : "bad"}">#${v}</span>`;
+    if (T.keywords.length) {
+      const cols = [["Keyword", r => `<b>${esc(r.keyword)}</b>`]];
+      if (T.serp) cols.push(["Google now", r => posPill(r.position), "num"], ["Map Pack", r => r.map_pack ? `<span class="pill good">#${r.map_pack}</span>` : "—", "num"]);
+      cols.push(["Avg position (GSC)", r => r.gsc_position ?? "—", "num"], ["Impr.", r => num(r.impressions), "num"]);
+      if (T.keywords.some(r => r.volume != null)) cols.push(["Monthly searches", r => num(r.volume), "num"], ["CPC", r => r.cpc != null ? "$" + Number(r.cpc).toFixed(2) : "—", "num"]);
+      cols.push(["Trend", r => spark(r.keyword)], ["Ranking page", r => pageLink(r.url || r.gsc_page)]);
+      if (T.serp) cols.push(["In results", r => esc((r.features || []).map(f => ({ ai_overview: "AI Overview", answer_box: "Answer box", featured_snippet: "Featured snippet", related_questions: "People also ask", people_also_ask: "People also ask", local_results: "Map Pack", local_pack: "Map Pack", knowledge_graph: "Knowledge panel", video: "Videos" })[f] || f).join(", ")) || "—"],
+        ["Top competitors", r => `<span class="kd">${esc((r.top_competitors || []).slice(0, 3).join(", "))}</span>`]);
+      h += `<div class="card sec"><h2>Tracked keywords</h2><p class="why">${T.serp ? `Live Google positions from ${esc(T.location || "the US")}, checked this run via ${esc(T.source || "SerpApi")}, plus` : "Average positions from"} Search Console. Edit the list in Settings.${T.serp ? "" : " Connect DataForSEO for exact positions, Map Pack rank and competitors by city (about $0.0012 per keyword per week)."}${T.serp_error ? ` Rank check error: ${esc(T.serp_error)}` : ""}</p>${table(cols, T.keywords)}</div>`;
+    }
+    if (!g.connected) {
+      h += `<div class="card connect"><h2>Connect Google Search Console to see real rankings</h2>
+        <p class="why">Search Console is Google's own record of which searches show your site, your average position for each, and how many people click. It's free.</p>
+        <ol><li>Verify your site at <b>search.google.com/search-console</b> (skip if done).</li>
+        <li>In Google Cloud Console, create a project, enable the <b>Google Search Console API</b>, and create a <b>service account</b> with a JSON key.</li>
+        <li>In Search Console, go to Settings &gt; Users and permissions &gt; Add user, paste the service account's email, and give it <b>Restricted</b> access.</li>
+        <li>Save the key next to the tool as <code>gsc-service-account.json</code>, set <code>search_console.property</code> in <code>seo_config.json</code>, and run <code>pip install google-auth requests</code>.</li></ol>
+        ${g.reason ? `<p class="sub">Status: ${esc(g.reason)}</p>` : ""}</div>`;
+    } else {
+      h += `<p class="sub">Google Search Console, ${esc(g.period[0])} to ${esc(g.period[1])}, compared with the 28 days before. Position is the average rank when your site appeared (1 = top).</p>`;
+      h += `<div class="card sec"><h2>Almost on page 1</h2><p class="why">Searches where you rank 4 to 20. Small improvements here bring the most new traffic.</p>${table([...qCols.slice(0, 2), qCols[4], qCols[6], ["What to do", r => r.position > 10 ? "Use the exact phrase in the title and an H2, add a short FAQ answer, link to the page from related pages." : "Strengthen the section that answers this query and add internal links with this phrase."]], g.striking_distance.slice(0, 25))}</div>`;
+      h += `<div class="grid2"><div class="card sec"><h2>Moving up</h2>${table([qCols[0], qCols[1], qCols[2], qCols[4]], g.winners)}</div>
+        <div class="card sec"><h2>Slipping</h2>${table([qCols[0], qCols[1], qCols[2], qCols[4]], g.losers)}</div></div>`;
+      if (g.low_ctr.length) h += `<div class="card sec"><h2>Seen but not clicked</h2><p class="why">You rank well for these, but far fewer people click than usual for that position. Rewrite the page's title and meta description (see the Fix list for drafts).</p>${table([qCols[0], qCols[1], qCols[4], qCols[5], ["Typical CTR", r => pct(r.expected_ctr), "num"], qCols[6]], g.low_ctr)}</div>`;
+      h += `<div class="card sec"><h2>Top searches</h2>${table(qCols, g.top_queries.slice(0, 50))}</div>`;
+      h += `<div class="card sec"><h2>Top pages</h2>${table([["Page", r => pageLink(r.page)], ["Clicks", r => num(r.clicks), "num"], ["Change", r => chg(r.clicks, r.prev_clicks), "num"], ["Impressions", r => num(r.impressions), "num"], ["Position", r => r.position ?? "—", "num"], ["Top queries", r => esc((r.top_queries || []).join(", "))]], g.pages.slice(0, 30))}</div>`;
+    }
+    if (b.connected) h += `<div class="card sec"><h2>Bing (also feeds Copilot and ChatGPT search)</h2>${table([["Search query", r => esc(r.query)], ["Position", r => r.position ?? "—", "num"], ["Clicks", r => num(r.clicks), "num"], ["Impressions", r => num(r.impressions), "num"]], b.top_queries.slice(0, 30))}</div>`;
+    else h += `<p class="sub">Bing Webmaster Tools not connected${b.reason ? ` (${esc(b.reason)})` : ""}. Add your site at bing.com/webmasters, create an API key under Settings &gt; API access, and set it as the <code>BING_WEBMASTER_API_KEY</code> environment variable.</p>`;
+    $("#rankings").innerHTML = h;
+  })();
+
+  // ---------------- Keywords
+  (function () {
+    const K = D.keywords;
+    if (!K || !K.configured) {
+      $("#keywords").innerHTML = `<div class="card connect"><h2>Set up keyword research</h2><p class="why">Add your industry, services and location to <code>seo_config.json</code>. Each week the tool then suggests the searches your prospects use, ranks them by lead value, maps each to the best page on your site, and lists the pages you're missing. With Search Console connected, it uses your real search data too.</p></div>`;
+      return;
+    }
+    $("#cKw").textContent = K.counts.total;
+    const INT = { lead: ["Lead", "Ready to hire or buy"], question: ["Question", "Researching"], topic: ["Topic", "General"] };
+    const intentBadge = i => `<span class="intent ${i}" title="${INT[i] ? INT[i][1] : ""}">${INT[i] ? INT[i][0] : esc(i)}</span>`;
+    const SRC = { search_console: "Google data", bing: "Bing data", "your services": "Your services", suggest: "Google suggest", pattern: "Idea", claude: "Claude" };
+    const F2 = { intent: "all", action: "all", q: "" };
+    let h = `<p class="sub">${esc([K.industry, K.location].filter(Boolean).join(" · "))}${K.services && K.services.length ? " · services: " + esc(K.services.join(", ")) : ""}.
+      Impressions and positions come from Search Console when connected. Ideas without them are suggestions to validate; check volumes in Google Ads Keyword Planner before building a page.</p>
+      <div class="kchips"><span class="chip">${K.counts.total} keywords</span><span class="chip">${K.counts.lead} lead intent</span><span class="chip">${K.counts.question} questions</span><span class="chip">${K.counts.gaps} need a new page</span></div>
+      <div class="filters">
+        <div class="seg" id="kInt"><button aria-pressed="true" data-v="all">All</button><button aria-pressed="false" data-v="lead">Lead</button><button aria-pressed="false" data-v="question">Questions</button></div>
+        <div class="seg" id="kAct"><button aria-pressed="true" data-v="all">Any action</button><button aria-pressed="false" data-v="Create a page">Create a page</button><button aria-pressed="false" data-v="Push to page 1">Push to page 1</button><button aria-pressed="false" data-v="Optimize page">Optimize page</button></div>
+        <input class="search" id="kSearch" type="search" placeholder="Filter keywords…"></div>
+      ${(K.trending || []).length ? `<div class="card sec"><h2>Trending now: work these into the site</h2><p class="why">Searches that are rising for your services or that started showing your site this period. Sources: your Search Console data, Google Trends and Claude web research (when on).</p><div id="kTrend"></div></div>` : ""}
+      <div id="kTable"></div>
+      <div class="card sec" style="margin-top:16px"><h2>Target keyword for each page</h2><p class="why">One main phrase per page avoids pages competing with each other. Put it in the title, H1 and first paragraph.</p><div id="kPages"></div></div>`;
+    $("#keywords").innerHTML = h;
+    const draw = () => {
+      const rows = K.keywords.filter(r => (F2.intent === "all" || r.intent === F2.intent) && (F2.action === "all" || r.action === F2.action) && (!F2.q || r.keyword.includes(F2.q)));
+      $("#kTable").innerHTML = table([
+        ["Keyword", r => `<b>${esc(r.keyword)}</b><div class="srcs">${r.sources.map(s => `<span>${esc(SRC[s] || s)}</span>`).join("")}</div>`],
+        ["Intent", r => intentBadge(r.intent)], ["Position", r => r.position ?? "—", "num"], ["Impr.", r => num(r.impressions), "num"],
+        ...(K.volumes ? [["Monthly searches", r => num(r.volume), "num"], ["CPC", r => r.cpc != null ? "$" + Number(r.cpc).toFixed(2) : "—", "num"]] : []),
+        ["Best page", r => r.page ? pageLink(r.page) : `<span class="st-bad">No page yet</span>`],
+        ["Action", r => `<b>${esc(r.action)}</b><div class="kd">${esc(r.detail)}${r.why ? " " + esc(r.why) : ""}</div>`]], rows.slice(0, 200));
+    };
+    const bindSeg = (id, key) => $("#" + id).addEventListener("click", e => { const bt = e.target.closest("button"); if (!bt) return;
+      [...$("#" + id).children].forEach(x => x.setAttribute("aria-pressed", x === bt)); F2[key] = bt.dataset.v; draw(); });
+    if ((K.trending || []).length) $("#kTrend").innerHTML = table([
+      ["Search phrase", r => `<b>${esc(r.keyword)}</b>${r.related_to ? `<div class="kd">related to ${esc(r.related_to)}</div>` : ""}`],
+      ["Signal", r => `${esc(r.signal)}<div class="srcs"><span>${esc(r.source)}</span></div>`],
+      ...(K.volumes ? [["Monthly searches", r => num(r.volume), "num"]] : []),
+      ["Where to use it", r => `${r.page ? pageLink(r.page) + "<br>" : ""}<span class="kd">${esc(r.where)}</span>`]], K.trending.slice(0, 40));
+    bindSeg("kInt", "intent"); bindSeg("kAct", "action");
+    $("#kSearch").addEventListener("input", e => { F2.q = e.target.value.toLowerCase(); draw(); });
+    draw();
+    $("#kPages").innerHTML = table([["Page", r => pageLink(r.page)], ["Main keyword", r => `<b>${esc(r.primary)}</b> ${intentBadge(r.intent)}<div class="kd">${r.secondary.length ? "Also: " + esc(r.secondary.join(", ")) : ""}</div>`],
+      ["In title", r => r.in_title ? "✓" : `<span class="st-bad">✕</span>`, "num"], ["In H1", r => r.in_h1 ? "✓" : `<span class="st-bad">✕</span>`, "num"],
+      ["Suggested title", r => r.in_title ? "—" : fixHtml({ kind: "text", value: r.suggested_title, label: "Title" })]], K.page_targets.slice(0, 80));
+  })();
+
+  // ---------------- Alerts
+  (function () {
+    const A = D.alerts;
+    if (!A || !(A.active || []).length) return;
+    $("#alertsBox").hidden = false;
+    $("#alertsBox").innerHTML = `<h2>Alerts (${A.active.length})</h2><ul>${A.active.slice(0, 12).map(a => `<li>${esc(a)}</li>`).join("")}</ul>
+      <p class="sub" style="margin:6px 0 0">${A.emailed ? "New alerts were emailed to you." : A.email_ready ? "Already emailed after an earlier scan." : "Set up email on the Connections page to get these by email."}</p>`;
+  })();
+
+  // ---------------- AI answers
+  (function () {
+    const V = D.ai_visibility;
+    const el = $("#aivis");
+    if (!V || !V.enabled) {
+      el.innerHTML = `<div class="card connect"><h2>See whether AI assistants recommend you</h2><p class="why">${esc((V && V.reason) || "Connect DataForSEO or Claude to track AI answers.")}</p>
+        <p class="why">Each week the tool asks ChatGPT, Perplexity and Gemini the questions buyers ask (for example "best ${esc((D.config && (D.config.services || [])[0]) || "plumber")} in ${esc((D.config && D.config.location) || "your city")}"), checks Google's AI Overviews for your tracked keywords, and shows who gets named and cited: you or your competitors.</p></div>`;
+      return;
+    }
+    $("#cAi").textContent = V.score != null ? V.score + "%" : "";
+    const hist = D.ai_history || [];
+    const prev = hist.length > 1 ? hist[hist.length - 2].v : null;
+    const yn = (v, label) => v ? `<span class="yes">✓ ${label}</span>` : `<span class="no2">✕</span>`;
+    let h = `<div class="grid2"><div class="card sec"><h2>AI visibility <span class="pill ${V.score >= 50 ? "good" : V.score >= 20 ? "mid" : "bad"}">${V.score}%</span> ${chg(V.score, prev)}</h2>
+      <p class="why">You were named or cited in ${V.seen} of ${V.total} AI answers this week.</p>
+      ${table([["Engine", r => `<b>${esc(r[0])}</b>`], ["Named you", r => r[1].mentioned == null ? "—" : `${r[1].mentioned} of ${r[1].of}`, "num"], ["Cited your site", r => `${r[1].cited} of ${r[1].of}`, "num"]], Object.entries(V.by_engine || {}))}</div>
+      <div class="card sec"><h2>Share of voice</h2><p class="why">How often each business was named or cited across all AI answers this week.</p>
+      ${table([["Business", r => r[0] === "(you)" ? "<b>You</b>" : esc(r[0])], ["Answers", r => r[1], "num"]], V.share_of_voice || [])}</div></div>`;
+    const engines = V.engines || [];
+    if ((V.prompts || []).length && engines.length) {
+      h += `<div class="card sec"><h2>Questions buyers ask AI</h2><p class="why">✓ named = your business is mentioned in the answer. ✓ cited = the answer links to your site. Edit the questions in Settings.</p>
+        ${table([["Question", r => `<b>${esc(r.prompt)}</b>`]].concat(engines.map(en => [esc(en), r => {
+          const a = r.answers[en];
+          if (!a) return `<span class="no2">error</span>`;
+          return `<div class="aicell">${yn(a.mentioned, "named")} ${yn(a.cited, "cited")}${a.competitors.length ? `<div class="kd">Also named: ${esc(a.competitors.join(", "))}</div>` : ""}
+            ${a.snippet ? `<details><summary>Answer</summary><div class="snip">${esc(a.snippet)}…</div></details>` : ""}</div>`;
+        }])), V.prompts)}</div>`;
+    }
+    if ((V.ai_overview || []).length) h += `<div class="card sec"><h2>Google AI Overviews</h2><p class="why">For your tracked keywords that show an AI Overview: is your site one of its sources?</p>
+      ${table([["Keyword", r => `<b>${esc(r.keyword)}</b>`], ["You cited", r => r.cited ? `<span class="yes">✓</span> ${r.our_urls.map(pageLink).join(", ")}` : `<span class="no2">✕</span>`], ["Sources Google used", r => `<span class="kd">${esc(r.domains.slice(0, 6).join(", "))}</span>`]], V.ai_overview)}</div>`;
+    if ((V.top_cited || []).length) h += `<div class="card sec"><h2>Sites AI answers cite most</h2><p class="why">Being listed, reviewed or mentioned on these sites is the fastest way into AI answers. Add the relevant ones to your Backlinks and PR lists.</p>
+      <p>${V.top_cited.map(d => `<span class="chip">${esc(d)}</span>`).join(" ")}</p></div>`;
+    h += `<div class="card sec"><h2>How to show up more</h2><ul>${(V.tips || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>${(V.errors || []).length ? `<p class="sub">Errors this run: ${esc(V.errors.join("; "))}</p>` : ""}</div>`;
+    el.innerHTML = h;
+  })();
+
+  // ---------------- Local
+  (function () {
+    const L = D.local;
+    if (!L) { $("#local").innerHTML = `<div class="card empty">Local checks did not run.</div>`; return; }
+    $("#cLocal").textContent = L.score != null ? L.score + "%" : "";
+    const localIssues = D.site_issues.filter(i => i.area === "Local SEO");
+    let h = "";
+    if (!L.is_local) h += `<div class="card connect"><h2>Add your business details for full local checks</h2><p class="why">Fill in <code>business</code> in <code>seo_config.json</code> (name, phone, address, hours, service areas, Google Business Profile link). The tool then checks NAP consistency against them, writes complete LocalBusiness schema, and flags missing city pages.</p></div>`;
+    h += `<div class="grid2"><div class="card sec"><h2>Local readiness ${L.score != null ? `<span class="pill ${L.score >= 80 ? "good" : L.score >= 50 ? "mid" : "bad"}">${L.score}%</span>` : ""}</h2>
+      <ul class="checks">${L.checks.map(c => `<li><span class="${c.ok ? "ok" : "no"}">${c.ok ? "✓" : "✕"}</span><span>${esc(c.label)}${c.detail ? ` <small>${esc(c.detail)}</small>` : ""}</span></li>`).join("")}</ul></div>
+      <div class="card sec"><h2>Your NAP (name, address, phone)</h2><p class="why">Use exactly this, character for character, on the site, Google Business Profile and every directory.</p>
+      <dl class="nap"><dt>Name</dt><dd>${esc(L.nap.name || "—")}</dd><dt>Address</dt><dd>${esc(L.nap.address || "— add in settings")}</dd><dt>Phone</dt><dd>${esc(L.nap.phone || "—")}</dd><dt>Website</dt><dd>${esc(L.nap.website)}</dd>
+      <dt>Google profile</dt><dd>${L.gbp_url ? `<a href="${esc(L.gbp_url)}" target="_blank" rel="noopener">open</a>` : "— add gbp_url in settings"}</dd></dl></div></div>`;
+    if (localIssues.length) h += `<div class="card sec"><h2>Local fixes</h2>${localIssues.map(i => `<div class="site-issue"><div style="min-width:92px">${sevBadge(i.sev)}</div><div><b>${esc(i.title)}</b><div class="why" style="margin:2px 0 0">${esc(i.why)}</div>${i.detail ? `<div style="font-size:13px;margin-top:4px">${esc(i.detail)}</div>` : ""}${i.items ? `<ul class="items">${i.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${fixHtml(i.fix)}</div></div>`).join("")}</div>`;
+    const G = L.grid;
+    if (G && G.enabled) {
+      h += `<div class="card sec"><h2>Local map grid</h2><p class="why">Your Google Maps position from ${G.size * G.size} points, ${G.miles} mile${G.miles === 1 ? "" : "s"} apart, centred on your business (outlined). Green = top 3, red = not in the top 20.</p><div class="grid2">` +
+        G.grids.map(g => `<div><b>${esc(g.keyword)}</b><div class="kd">Top 3 at ${g.top3}% of points · average rank ${g.avg ?? "—"}${g.leaders.length ? ` · leaders: ${esc(g.leaders.join(", "))}` : ""}</div>
+          <div class="lgrid" style="grid-template-columns:repeat(${G.size},44px)" role="img" aria-label="Map rank grid for ${esc(g.keyword)}">${g.cells.map((row, ri) => row.map((v, ci) => `<span class="${v == null ? "r0" : v <= 3 ? "r1" : v <= 7 ? "r2" : v <= 10 ? "r3" : "r4"}${ri === (G.size - 1) / 2 && ci === (G.size - 1) / 2 ? " c" : ""}">${v ?? "20+"}</span>`).join("")).join("")}</div>
+          ${g.error ? `<div class="kd">Error: ${esc(g.error)}</div>` : ""}</div>`).join("") + `</div></div>`;
+    } else if (G) h += `<div class="card connect"><h2>Local map grid</h2><p class="why">${esc(G.reason)}</p></div>`;
+    if (L.location_pages.length) h += `<div class="card sec"><h2>Service-area pages</h2>${table([["Area", r => esc(r.area)], ["Page", r => r.page ? pageLink(r.page) : `<span class="st-bad">Missing</span>`]], L.location_pages)}</div>`;
+    h += `<div class="card sec"><h2>LocalBusiness schema for your site</h2><p class="why">Built from your settings and anything already on the site. Paste into the homepage &lt;head&gt;; replace any [placeholder].</p>${fixHtml({ kind: "code", value: L.schema, label: "JSON-LD" })}</div>`;
+    h += `<div class="card sec"><h2>Listings to claim and keep identical</h2><p class="why">Google's local ranking leans on how consistent your details are across the web. Tick these off once; recheck each quarter.</p>${table([["Listing", r => r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)], ["Why", r => `<span class="kd">${esc(r.note)}</span>`]], L.citations)}</div>`;
+    $("#local").innerHTML = h;
+  })();
+
+  // ---------------- Backlinks
+  (function () {
+    const B = D.backlinks;
+    if (!B) { $("#links").innerHTML = `<div class="card empty">Backlink finder did not run.</div>`; return; }
+    $("#cLinks").textContent = B.count || "";
+    const E = B.emails || {};
+    const LBL = { mention: "Ask to link a mention", resource: "Suggest your resource", guest: "Pitch an article", partner: "Partner swap", gap: "Competitor link gap", sponsor: "Sponsorship" };
+    const emailBtn = k => E[k] ? `<button class="btn" data-email="${k}">Email draft</button>` : "";
+    const hist = (D.history || []).filter(h => h.ref_domains != null);
+    let h = `<div class="note"><b>Why there's no auto-posting.</b> Tools that post links for you (comments, forums, link networks, bought links) break Google's spam rules and can get your site demoted. This finds sites that would genuinely link to you and drafts the ask. Aim for 2 to 4 new links a month.</div>`;
+    if (B.profile) {
+      const p = B.profile, prev = hist.length > 1 ? hist[hist.length - 2] : null;
+      h += `<section class="kpis gsc"><div class="card kpi"><div class="label">Sites linking to you</div><div class="val">${num(p.referring_domains)}</div>${prev ? chg(p.referring_domains, prev.ref_domains) : ""}</div>
+        <div class="card kpi"><div class="label">Total backlinks</div><div class="val">${num(p.backlinks)}</div></div>
+        <div class="card kpi"><div class="label">Domain rank (0–1000)</div><div class="val">${num(p.rank)}</div></div>
+        <div class="card kpi"><div class="label">Broken backlinks</div><div class="val">${num(p.broken_backlinks)}</div><div class="delta">redirect these URLs to live pages</div></div></section>`;
+    }
+    if (B.gap.length) h += `<div class="card sec"><h2>Link to your competitors, not you</h2><p class="why">These sites already link to ${esc((B.competitors || []).join(", "))}. They're the warmest prospects you have.</p>
+      ${table([["Site", r => `<a href="https://${esc(r.domain)}" target="_blank" rel="noopener"><b>${esc(r.domain)}</b></a>`], ["Authority", r => num(r.rank), "num"], ["Links to", r => `<span class="kd">${esc((r.links_to || []).join(", "))}</span>`], ["", r => emailBtn("gap")]], B.gap.slice(0, 50))}</div>`;
+    else h += `<div class="card connect"><h2>Competitor link gap</h2><p class="why">${B.dataforseo ? "Add at least two competitor domains under <code>competitors</code> in <code>seo_config.json</code> (or track keywords with SerpApi on, which finds them)." : "Connect DataForSEO to see every site that links to two or more of your competitors but not to you, plus your own backlink count each week."}</p></div>`;
+    const blk = rows => rows.map(r => `<div class="card sec"><h2>${esc(r.label)} ${emailBtn(r.kind)}</h2>
+      <p class="why">Search: <a href="${esc(r.search_url)}" target="_blank" rel="noopener">${esc(r.query)}</a></p>
+      ${r.results.length ? table([["Page", r2 => `<a href="${esc(r2.url)}" target="_blank" rel="noopener"><b>${esc(r2.title || r2.url)}</b></a><div class="kd">${esc(r2.snippet || "")}</div>`]], r.results) : `<p class="sub">${B.serpapi ? "No results this week." : "Open the search above and work through the results. Add a SerpApi key and the tool runs these searches for you each week."}</p>`}</div>`).join("");
+    h += blk(B.mentions);
+    h += `<h2 style="margin-top:20px">Prospects</h2>` + blk(B.prospects);
+    if (B.partners.length) h += `<div class="card sec"><h2>Local partners</h2>${table([["Who", r => `<b>${esc(r.who)}</b>`], ["How", r => `<span class="kd">${esc(r.how)}</span>`], ["", r => emailBtn(r.email)]], B.partners)}</div>`;
+    h += `<div class="card sec"><h2>Content that earns links</h2>${table([["Idea", r => `<b>${esc(r.idea)}</b>`], ["Why it works", r => `<span class="kd">${esc(r.why)}</span>`]], B.assets)}</div>`;
+    h += `<div class="card sec"><h2>Listings and directories</h2><p class="why">Claim each once with the exact same name, address and phone.</p>${table([["Listing", r => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>`], ["Type", r => esc(r.type)], ["Note", r => `<span class="kd">${esc(r.note)}</span>`]], B.listings)}</div>`;
+    if (B.errors.length) h += `<p class="sub">${esc(B.errors.join(" · "))}</p>`;
+    h += `<div class="card sec" id="emailBox" hidden></div>`;
+    $("#links").innerHTML = h;
+    $("#links").addEventListener("click", e => {
+      const k = e.target.closest("[data-email]"); if (!k) return;
+      const m = E[k.dataset.email], box = $("#emailBox");
+      box.hidden = false;
+      box.innerHTML = `<h2>Email draft: ${esc(LBL[k.dataset.email] || "")}</h2>${fixHtml({ kind: "text", value: "Subject: " + m.subject + "\n\n" + m.body, label: "Email", note: "Fill in the [brackets]. Personalize the first line; generic emails get ignored." })}`;
+      box.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  })();
+
+  // ---------------- Trust
+  (function () {
+    const T = D.trust;
+    if (!T) { $("#trust").innerHTML = `<div class="card empty">Trust checks did not run.</div>`; return; }
+    $("#cTrust").textContent = T.score != null ? T.score + "%" : "";
+    const ti = D.site_issues.filter(i => i.area === "Trust (E-E-A-T)" || i.id === "near_duplicate");
+    let h = `<div class="note"><b>AI-written content is fine with Google when it's accurate, helpful and reviewed by a real expert.</b> What gets sites demoted is mass-produced pages with little unique value, and invented authors or stock/AI faces presented as real experts. These checks flag those risks; anything marked “verify” needs a human look.</div>
+      <div class="grid2"><div class="card sec"><h2>Trust checks ${T.score != null ? `<span class="pill ${T.score >= 80 ? "good" : T.score >= 50 ? "mid" : "bad"}">${T.score}%</span>` : ""}</h2>
+      <ul class="checks">${T.checks.map(c => `<li><span class="${c.ok ? "ok" : "no"}">${c.ok ? "✓" : "✕"}</span><span>${esc(c.label)}${c.detail ? ` <small>${esc(c.detail)}</small>` : ""}</span></li>`).join("")}</ul></div>
+      <div class="card sec"><h2>Authors found</h2>${table([["Author", r => `<b>${esc(r.name)}</b>${r.generic ? ` <span class="pill bad">generic</span>` : ""}`], ["Pages", r => r.pages, "num"],
+        ["Bio page", r => r.bio ? pageLink(r.bio) : `<span class="st-bad">None</span>`], ["Profiles", r => r.profiles.length ? r.profiles.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(shortUrl(u))}</a>`).join("<br>") : "—"]], T.authors)}</div></div>`;
+    if (ti.length) h += `<div class="card sec"><h2>Fixes</h2>${ti.map(i => `<div class="site-issue"><div style="min-width:92px">${sevBadge(i.sev)}</div><div><b>${esc(i.title)}</b><div class="why" style="margin:2px 0 0">${esc(i.why)}</div>${i.detail ? `<div style="font-size:13px;margin-top:4px">${esc(i.detail)}</div>` : ""}${i.items ? `<ul class="items">${i.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${fixHtml(i.fix)}</div></div>`).join("")}</div>`;
+    $("#trust").innerHTML = h;
+  })();
+
+  // ---------------- Link accounts
+  (function () {
+    const A = D.accounts;
+    if (!A) { $("#accounts").innerHTML = `<div class="card empty">Link accounts tracker did not run.</div>`; return; }
+    const c = A.counts;
+    $("#cAcc").textContent = `${c.live}/${c.total}`;
+    const stPill = s => { const v = (s || "To do").toLowerCase(); return `<span class="pill ${v === "live" ? "good" : v === "rejected" ? "bad" : v === "to do" ? "" : "mid"}">${esc(s || "To do")}</span>`; };
+    const chk = r => !r.check ? "—" : `<span class="pill ${r.check === "Verified" ? "good" : "bad"}">${esc(r.check)}</span><div class="kd">${esc(r.check_detail || "")}</div>`;
+    let h = `<div class="note"><b>Edit this list on the Link accounts page</b> (link at the top of this report). ${A.created ? "It was just created with every listing and directory from this report. " : ""}
+      Never store passwords here: keep them in a password manager and write the entry name under <b>Password saved in</b>. Add the page where your link appears and every scan checks it's still there.</div>
+      <div class="kchips"><span class="chip">${c.total} sites</span><span class="chip">${c.live} live</span><span class="chip">${c.submitted} submitted</span><span class="chip">${c.todo} to do</span>${c.lost ? `<span class="chip" style="color:var(--crit-ink)">${c.lost} lost links</span>` : ""}</div>
+      <div class="card sec">${table([["Site", r => r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener"><b>${esc(r.site)}</b></a>` : `<b>${esc(r.site)}</b>`], ["Type", r => `<span class="kd">${esc(r.type)}</span>`],
+        ["Status", r => stPill(r.status)], ["Login email", r => esc(r.login_email || "—")], ["Username", r => esc(r.username || "—")], ["Password in", r => esc(r.password_in || "—")],
+        ["Submitted", r => esc(r.date_submitted || "—")], ["Live link", r => r.live_link_url ? pageLink(r.live_link_url) : "—"], ["Link check", chk], ["Notes", r => `<span class="kd">${esc(r.notes || "")}</span>`]], A.rows)}</div>`;
+    $("#accounts").innerHTML = h;
+  })();
+
+  // ---------------- PR
+  (function () {
+    const P = D.pr;
+    if (!P) { $("#pr").innerHTML = `<div class="card empty">PR list did not load.</div>`; return; }
+    $("#cPr").textContent = P.rows.length;
+    const crm = P.crm || {};
+    let h = crm.connected ? `<div class="note"><b>Zoho CRM connected.</b> ${crm.created || 0} outlets added and ${crm.updated || 0} updated in ${esc(crm.module)} (lead source “PR Outreach”). ${crm.reason ? "Stopped early: " + esc(crm.reason) : ""} <a href="${esc(crm.org_url || "https://crm.zoho.com")}" target="_blank" rel="noopener">Open Zoho CRM</a></div>`
+      : `<div class="card connect"><h2>Connect Zoho CRM</h2><p class="why">Each run can create or update a CRM record per outlet so pitches, follow-ups and replies live in your CRM, and the CRM status shows here. ${esc(crm.reason || "")}</p>
+        <ol><li>Go to <b>api-console.zoho.com</b> &gt; Add client &gt; <b>Self Client</b>.</li><li>Generate a code with scope <code>ZohoCRM.modules.ALL</code>, then exchange it for a refresh token (README has the one-line command).</li>
+        <li>Paste the client ID, client secret and refresh token on the Connections page, then turn on Zoho sync in this site's Settings.</li></ol></div>`;
+    h += `<div class="note"><b>What PR does for SEO.</b> Press release links are almost always nofollow, so they don't pass ranking power directly. They get your name indexed, picked up by reporters, and cited by AI search. The real links come from journalist requests (Qwoted, Featured, SourceBottle) and local news. Edit the list on the PR list page.</div>`;
+    const groups = [...new Set(P.rows.map(r => r.type))];
+    groups.forEach(g => {
+      h += `<div class="card sec"><h2>${esc(g)}</h2>${table([["Outlet", r => r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener"><b>${esc(r.outlet)}</b></a>` : `<b>${esc(r.outlet)}</b>`],
+        ["Cost", r => `<span class="kd">${esc(r.cost)}</span>`], ["Link value", r => `<span class="kd">${esc(r.link_value)}</span>`], ["Status", r => `<span class="pill">${esc(r.status || "To do")}</span>`],
+        ...(crm.connected ? [["CRM", r => r.crm_status ? `<span class="pill mid">${esc(r.crm_status)}</span>` : "—"]] : []),
+        ["Contact", r => esc([r.contact, r.contact_email].filter(Boolean).join(" · ") || "—")], ["Last pitched", r => esc(r.last_pitched || "—")], ["Notes", r => `<span class="kd">${esc(r.notes || "")}</span>`]], P.rows.filter(r => r.type === g))}</div>`;
+    });
+    $("#pr").innerHTML = h;
+  })();
+
+  // ---------------- Speed
+  (function () {
+    const S = D.speed;
+    if (!S || !S.connected) {
+      $("#speed").innerHTML = `<div class="card connect"><h2>Page speed not tested this run</h2><p class="why">The tool tests your homepage and top pages with Google PageSpeed Insights (free). It needs internet access to Google${S && S.reason ? `. Last error: ${esc(S.reason)}` : ""}. Set <code>PAGESPEED_API_KEY</code> for a higher daily limit, and <code>pagespeed_pages</code> in settings for how many pages to test.</p></div>`;
+      return;
+    }
+    const avg = Math.round(S.pages.reduce((a, p) => a + p.score, 0) / S.pages.length);
+    $("#cSpeed").textContent = avg;
+    const rate = (m, f) => !m || m.value == null ? "—" : `<span class="pill ${m.rating === "FAST" ? "good" : m.rating === "AVERAGE" ? "mid" : "bad"}">${f(m.value)}</span>`;
+    const sec = v => (v / 1000).toFixed(1) + " s", ms = v => v + " ms", cls = v => (v / 100).toFixed(2);
+    $("#speed").innerHTML = `<p class="sub">Mobile tests from Google PageSpeed Insights. Field data is what real Chrome visitors experienced over 28 days (shown only when Google has enough traffic for the page).</p>
+      <div class="card sec">${table([["Page", r => pageLink(r.url)], ["Mobile score", r => `<span class="pill ${r.score >= 90 ? "good" : r.score >= 50 ? "mid" : "bad"}">${r.score}</span>`, "num"],
+        ["LCP", r => esc(r.lcp || "—"), "num"], ["CLS", r => esc(r.cls || "—"), "num"], ["Blocking", r => esc(r.tbt || "—"), "num"],
+        ["Real users: LCP / INP / CLS", r => `${rate(r.field_lcp, sec)} ${rate(r.field_inp, ms)} ${rate(r.field_cls, cls)}`],
+        ["Biggest savings", r => `<span class="kd">${esc(r.opportunities.slice(0, 3).map(o => `${o.title} (${(o.savings_ms / 1000).toFixed(1)}s)`).join("; ") || "—")}</span>`]], S.pages)}</div>`;
+  })();
+
+  // ---------------- Connections
+  (function () {
+    const I = D.integrations || [];
+    $("#cConn").textContent = I.length ? `${I.filter(x => x.connected).length}/${I.length}` : "";
+    $("#connect").innerHTML = I.length ? `<p class="sub">Every connection is optional. The audit always runs; each one adds data to the report when connected.</p>
+      <div class="card sec">${table([["Service", r => `<b>${esc(r.name)}</b>`], ["Status", r => r.connected ? `<span class="pill good">Connected</span>` : `<span class="pill">Not connected</span>`],
+        ["Adds", r => esc(r.what)], ["Cost", r => esc(r.cost)], ["How to connect", r => `<span class="kd">${esc(r.setup)}</span>`]], I)}</div>` : `<div class="card empty">No connection info.</div>`;
+  })();
+
+  $("#foot").innerHTML = `Generated by ${esc(D.brand_name || "SEO & AIO Audit")} v${esc(D.version)} · robots.txt ${D.robots ? "found" : "missing"} · llms.txt ${D.llms ? "found" : "missing"}. ` +
+    `Scores: each page starts at 100 and loses 20 per critical, 8 per warning and 3 per notice issue type; site-wide issues count for 25% of each score.`;
+})();
+</script>
+</body>
+</html>
