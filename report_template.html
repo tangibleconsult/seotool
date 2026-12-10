@@ -164,7 +164,7 @@ td.url small { display: block; color: var(--ink-3); word-break: normal; overflow
 .score { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
 .score i { width: 36px; height: 5px; border-radius: 3px; background: var(--surface-2); position: relative; overflow: hidden; display: inline-block; }
 .score i > s { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
-.st-bad { color: var(--crit-ink); font-weight: 600; }
+.st-bad { color: var(--crit-ink); font-weight: 600; } .st-good { color: var(--good-ink); font-weight: 600; }
 
 /* drawer */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 20; }
@@ -781,11 +781,19 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
     if (localIssues.length) h += `<div class="card sec"><h2>Local fixes</h2>${localIssues.map(i => `<div class="site-issue"><div style="min-width:92px">${sevBadge(i.sev)}</div><div><b>${esc(i.title)}</b><div class="why" style="margin:2px 0 0">${esc(i.why)}</div>${i.detail ? `<div style="font-size:13px;margin-top:4px">${esc(i.detail)}</div>` : ""}${i.items ? `<ul class="items">${i.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${fixHtml(i.fix)}</div></div>`).join("")}</div>`;
     const G = L.grid;
     if (G && G.enabled) {
-      h += `<div class="card sec"><h2>Local map grid</h2><p class="why">Your Google Maps position from ${G.size * G.size} points, ${G.miles} mile${G.miles === 1 ? "" : "s"} apart, centred on your business (outlined). Green = top 3, red = not in the top 20.</p><div class="grid2">` +
-        G.grids.map(g => `<div><b>${esc(g.keyword)}</b><div class="kd">Top 3 at ${g.top3}% of points · average rank ${g.avg ?? "—"}${g.leaders.length ? ` · leaders: ${esc(g.leaders.join(", "))}` : ""}</div>
-          <div class="lgrid" style="grid-template-columns:repeat(${G.size},44px)" role="img" aria-label="Map rank grid for ${esc(g.keyword)}">${g.cells.map((row, ri) => row.map((v, ci) => `<span class="${v == null ? "r0" : v <= 3 ? "r1" : v <= 7 ? "r2" : v <= 10 ? "r3" : "r4"}${ri === (G.size - 1) / 2 && ci === (G.size - 1) / 2 ? " c" : ""}">${v ?? "20+"}</span>`).join("")).join("")}</div>
-          ${g.error ? `<div class="kd">Error: ${esc(g.error)}</div>` : ""}</div>`).join("") + `</div></div>`;
-    } else if (G) h += `<div class="card connect"><h2>Local map grid</h2><p class="why">${esc(G.reason)}</p></div>`;
+      const dn = (now, was, lowerBetter) => (was == null || now == null) ? "" : (() => { const d = Math.round((now - was) * 10) / 10; if (!d) return ` <small class="kd">no change</small>`; const good = lowerBetter ? d < 0 : d > 0; return ` <small class="${good ? "st-good" : "st-bad"}">${d > 0 ? "+" : ""}${d}</small>`; })();
+      h += `<div class="card sec"><h2>Local rank heatmap</h2><p class="why">Your Google Maps position from ${G.size * G.size} points, ${G.miles} mile${G.miles === 1 ? "" : "s"} apart, centred on your business (outlined). Green = top 3, red = not in the top ${G.depth || 20}. Source: ${esc(G.engine_label || "DataForSEO")}${G.checked_at ? ", " + esc(G.checked_at.replace("T", " ")) : ""}.${G.note ? " " + esc(G.note) : ""}</p>` +
+        G.grids.map(g => `<div style="margin-top:14px"><h3 style="margin:0 0 6px">${esc(g.keyword)}</h3>
+          <div class="kpis gsc" style="margin-bottom:10px">
+            <div class="kpi"><div class="kd">Avg. rank where found (ARP)</div><b>${g.arp ?? g.avg ?? "—"}</b>${dn(g.arp, g.prev && g.prev.arp, true)}</div>
+            <div class="kpi"><div class="kd">Avg. total rank (ATRP)</div><b>${g.atrp ?? "—"}</b>${dn(g.atrp, g.prev && g.prev.atrp, true)}</div>
+            <div class="kpi"><div class="kd">Share of local voice (top 3)</div><b>${g.solv ?? g.top3}%</b>${dn(g.solv, g.prev && g.prev.solv, false)}</div>
+            <div class="kpi"><div class="kd">Points in top 10</div><b>${g.top10 ?? "—"}%</b>${dn(g.top10, g.prev && g.prev.top10, false)}</div>
+            <div class="kpi"><div class="kd">Points where you show</div><b>${g.found}/${G.size * G.size}</b></div></div>
+          <div class="grid2"><div><div class="lgrid" style="grid-template-columns:repeat(${G.size},${G.size > 7 ? 36 : 44}px)" role="img" aria-label="Map rank grid for ${esc(g.keyword)}">${g.cells.map((row, ri) => row.map((v, ci) => `<span ${G.size > 7 ? 'style="width:36px;height:36px;font-size:12px"' : ""} class="${v == null ? "r0" : v <= 3 ? "r1" : v <= 7 ? "r2" : v <= 10 ? "r3" : "r4"}${ri === (G.size - 1) / 2 && ci === (G.size - 1) / 2 ? " c" : ""}">${v ?? (G.depth || 20) + "+"}</span>`).join("")).join("")}</div>
+          ${g.prev_date ? `<div class="kd">Change since ${esc(g.prev_date.replace("T", " "))}</div>` : ""}${g.error ? `<div class="kd">Error: ${esc(g.error)}</div>` : ""}</div>
+          <div>${(g.competitors && g.competitors.length) ? `<b>Who takes the top 3 most often</b>${table([["Business", r => esc(r.name) + (r.address ? `<div class="kd">${esc(r.address)}</div>` : "")], ["Top 3 at", r => r.top3_pct + "% of points"]], g.competitors)}` : (g.leaders && g.leaders.length ? `<div class="kd">Leaders: ${esc(g.leaders.join(", "))}</div>` : "")}</div></div></div>`).join("") + `</div>`;
+    } else if (G) h += `<div class="card connect"><h2>Local rank heatmap</h2><p class="why">${esc(G.reason)}</p></div>`;
     if (L.location_pages.length) h += `<div class="card sec"><h2>Service-area pages</h2>${table([["Area", r => esc(r.area)], ["Page", r => r.page ? pageLink(r.page) : `<span class="st-bad">Missing</span>`]], L.location_pages)}</div>`;
     h += `<div class="card sec"><h2>LocalBusiness schema for your site</h2><p class="why">Built from your settings and anything already on the site. Paste into the homepage &lt;head&gt;; replace any [placeholder].</p>${fixHtml({ kind: "code", value: L.schema, label: "JSON-LD" })}</div>`;
     h += `<div class="card sec"><h2>Listings to claim and keep identical</h2><p class="why">Google's local ranking leans on how consistent your details are across the web. Tick these off once; recheck each quarter.</p>${table([["Listing", r => r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)], ["Why", r => `<span class="kd">${esc(r.note)}</span>`]], L.citations)}</div>`;

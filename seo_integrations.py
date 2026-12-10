@@ -8,6 +8,7 @@ Every integration is optional. Each one reports "not connected" with the reason 
   Bing Webmaster Tools        free                      env BING_WEBMASTER_API_KEY
   Google PageSpeed Insights   free (key raises quota)   env PAGESPEED_API_KEY
   Google Trends               free, unofficial          pip install pytrends
+  Google Places API (New)     free tiers                env GOOGLE_PLACES_API_KEY -> local rank heatmap (IDs-only search: no charge), no-website finder
   DataForSEO                  paid, pay as you go       env DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD -> Google + Map Pack positions (Standard queue),
                                                         local grid, AI answers, search volume, backlinks
   SerpApi                     paid (small free tier)    env SERPAPI_KEY   -> backlink prospect searches; rank fallback
@@ -66,6 +67,12 @@ def integrations_status(cfg):
          "connected": has("pytrends"), "setup": "pip install pytrends"},
         {"name": "SerpApi", "what": "Backlink prospect searches; rank tracking only if DataForSEO is not connected", "cost": "Paid, small free tier",
          "connected": bool(os.environ.get("SERPAPI_KEY")), "setup": "serpapi.com account; set SERPAPI_KEY"},
+        {"name": "Google Places API", "what": "Local rank heatmap for your business (free, no monthly cap), competitor names, and the no-website business finder",
+         "cost": "Free for the heatmap; 1,000 free business searches and 5,000 free name look-ups a month",
+         "connected": bool(os.environ.get("GOOGLE_PLACES_API_KEY")),
+         "setup": "console.cloud.google.com > new project > enable 'Places API (New)' > Credentials > API key (restrict it to Places API). Google requires billing on the project, but these calls stay inside the free allowance"},
+        {"name": "OpenStreetMap", "what": "No-website business finder without any key (Overpass + Nominatim)", "cost": "Free",
+         "connected": True, "setup": "Nothing to set up. Coverage depends on what volunteers have mapped in your area"},
         {"name": "DataForSEO", "what": "Weekly Google + Map Pack positions from your city, local map grid, ChatGPT / Perplexity / Gemini / AI Overview tracking, search volume, backlinks and competitor link gap",
          "cost": "Paid, pay as you go (about $0.0012 per keyword check, $0.05 per grid keyword, under a cent per AI answer)",
          "connected": dfs_ready(),
@@ -464,12 +471,17 @@ def track_rankings(cfg, domain, gsc_raw, log=print, brand=""):
 # ------------------------------------------------------------------------------------------------
 def local_grid(cfg, domain, brand, log=print):
     biz = cfg.get("business") or {}
+    engine = biz.get("grid_engine") or "auto"
+    if engine == "google" or (engine == "auto" and os.environ.get("GOOGLE_PLACES_API_KEY")):
+        import seo_local
+        return seo_local.save_history(cfg.get("_dir"), seo_local.google_grid(cfg, log))
     try:
         lat, lng = float(biz.get("lat")), float(biz.get("lng"))
     except (TypeError, ValueError):
         return {"enabled": False, "reason": "Add the business map coordinates (latitude, longitude) in Settings to turn on the local grid."}
     if not dfs_ready():
-        return {"enabled": False, "reason": "Connect DataForSEO to turn on the local grid (about $0.05 per keyword per weekly 5 x 5 grid)."}
+        return {"enabled": False, "reason": "Add a free Google Places API key on the Connections page to turn on the local rank heatmap "
+                                            "(or connect DataForSEO, the paid option)."}
     kws = [k for k in (biz.get("grid_keywords") or []) if k][:5] or \
         [k for k in (cfg.get("tracked_keywords") or []) if k and not k.startswith("e.g.")][:3] or (cfg.get("services") or [])[:2]
     if not kws:
@@ -515,7 +527,12 @@ def local_grid(cfg, domain, brand, log=print):
                           "top3": round(100 * sum(1 for x in found if x <= 3) / len(points)), "found": len(found),
                           "leaders": [n for n, _ in leaders.most_common(4) if n and name not in n.lower()][:3], "error": err})
             log(f"  Local grid '{kw}': in top 3 at {grids[-1]['top3']}% of {len(points)} points")
-    return {"enabled": True, "size": size, "miles": miles, "center": [lat, lng], "grids": grids}
+    import seo_local
+    for g in grids:
+        g.update(seo_local.summarize(g["cells"], 20, len(points)))
+    return seo_local.save_history(cfg.get("_dir"), {"enabled": True, "engine": "dataforseo", "engine_label": "DataForSEO (paid)", "size": size,
+                                  "miles": miles, "depth": 20, "center": [lat, lng], "points": [[p[2], p[3]] for p in points], "grids": grids,
+                                  "checked_at": dt.datetime.now().isoformat(timespec="minutes")})
 
 
 # ------------------------------------------------------------------------------------------------

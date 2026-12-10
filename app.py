@@ -34,6 +34,7 @@ sys.path.insert(0, TOOL_DIR)
 import seo_audit  # noqa: E402
 import seo_extras  # noqa: E402
 import seo_leads  # noqa: E402
+import local_app  # noqa: E402
 import brand  # noqa: E402
 
 DATA = os.path.abspath(os.environ.get("DATA_DIR") or os.path.join(TOOL_DIR, "data"))
@@ -48,6 +49,7 @@ KEYS = [
     ("SERPAPI_KEY", "SerpApi key", "Exact Google + Map Pack positions; backlink prospect searches"),
     ("DATAFORSEO_LOGIN", "DataForSEO login", "Search volume, CPC, backlinks, competitor link gap"),
     ("DATAFORSEO_PASSWORD", "DataForSEO password", ""),
+    ("GOOGLE_PLACES_API_KEY", "Google Places API key", "Free local rank heatmap and the no-website business finder (Places API (New))"),
     ("PAGESPEED_API_KEY", "Google PageSpeed Insights key", "Optional; raises the free daily limit"),
     ("BING_WEBMASTER_API_KEY", "Bing Webmaster API key", "Bing positions"),
     ("ZOHO_CLIENT_ID", "Zoho client ID", "PR outlets to Zoho CRM"),
@@ -296,7 +298,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 def page(title, body, active="", authed=True):
     nav = ""
     if authed:
-        links = [("/", "Sites"), ("/leads", "Leads"), ("/connections", "Connections")]
+        links = [("/", "Sites"), ("/local", "Local"), ("/leads", "Leads"), ("/connections", "Connections")]
         nav = f"<nav class=app><a class=wm href='/'>{brand.wordmark(28)}</a>" + "".join(
             f'<a href="{u}" class="{"on" if active == u else ""}">{t}</a>' for u, t in links) + \
               ('<a href="/logout">Sign out</a>' if os.environ.get("APP_PASSWORD") else "") + "</nav>"
@@ -415,12 +417,14 @@ def settings_html(host, flash=""):
 <div><label>Schema type</label><input type=text name=schema_type value="{e(b.get('schema_type') or 'LocalBusiness')}" placeholder="ProfessionalService, Plumber, LegalService…"></div>
 <div><label>Rank-tracking city <small>blank uses Main location</small></label><input type=text name=serp_location value="{e(clean(b.get('serp_location')))}" placeholder="Denver, CO"></div>
 </div></div>
-<div class=card><h2>Local map grid</h2><p class=hint>Checks your Google Maps position from a grid of points around your business, the way customers nearby see it. Needs DataForSEO; about $0.05 per keyword per week.</p><div class=two>
+<div class=card><h2>Local rank heatmap</h2><p class=hint>Checks your Google Maps position from a grid of points around your business, the way customers nearby see it. Free with a Google Places key (Connections); DataForSEO is the paid alternative. Also on the <a href="/local?site={e(host)}">Local</a> page.</p><div class=two>
 <div><label>Latitude</label><input type=text name=lat value="{e(b.get('lat'))}" placeholder="39.7392"><small>In Google Maps, right-click your business and click the numbers to copy them.</small></div>
 <div><label>Longitude</label><input type=text name=lng value="{e(b.get('lng'))}" placeholder="-104.9903"></div>
 <div><label>Grid keywords <small>one per line, up to 5</small></label><textarea name=grid_keywords>{e(_lines(b.get('grid_keywords')))}</textarea><small>Blank uses your first 3 tracked keywords.</small></div>
-<div><label>Grid size</label><select name=grid_size>{sel(["3", "5", "7"], str(b.get('grid_size') or 5))}</select>
+<div><label>Grid size</label><select name=grid_size>{sel(["3", "5", "7", "9"], str(b.get('grid_size') or 7))}</select>
 <label>Miles between points</label><input type=number step=0.1 min=0.1 max=20 name=grid_miles value="{e(b.get('grid_miles') or 1)}"></div>
+<div><label>Data source</label><select name=grid_engine>{"".join(f'<option value={v}{" selected" if (b.get("grid_engine") or "auto") == v else ""}>{t}</option>' for v, t in (("auto", "Automatic (Google if its key is set)"), ("google", "Google Places (free)"), ("dataforseo", "DataForSEO (paid)")))}</select></div>
+<div><label>Google place ID <small>optional</small></label><input type=text name=place_id value="{e(b.get('place_id'))}" placeholder="ChIJ…"><small>Blank finds it from your name and address. Look it up at developers.google.com/maps/documentation/places/web-service/place-id if the heatmap can't find you.</small></div>
 </div></div>
 <div class=card><h2>AI answer tracking</h2><p class=hint>Each week, asks ChatGPT, Perplexity and Gemini these questions (with web search on) and records whether they name or cite you and your competitors. Google AI Overviews are checked for your tracked keywords. Needs DataForSEO, or uses Claude if only the Anthropic key is set.</p><div class=two>
 <div><label>Questions buyers ask AI <small>one per line, up to 25</small></label><textarea name=ai_prompts>{e(_lines(cl(av.get('prompts'))))}</textarea><small>Blank builds 10 from your services and location.</small></div>
@@ -479,8 +483,8 @@ def save_settings(host, f):
             return cast(g(k))
         except ValueError:
             return None
-    b.update(lat=num("lat"), lng=num("lng"), grid_keywords=ls("grid_keywords")[:5], grid_size=num("grid_size", int) or 5,
-             grid_miles=num("grid_miles") or 1.0)
+    b.update(lat=num("lat"), lng=num("lng"), grid_keywords=ls("grid_keywords")[:5], grid_size=num("grid_size", int) or 7,
+             grid_miles=num("grid_miles") or 1.0, grid_engine=g("grid_engine") or "auto", place_id=g("place_id"))
     c["ai_visibility"] = {**(c.get("ai_visibility") or {}), "prompts": ls("ai_prompts")[:25], "engines": f.get("ai_engines", []),
                           "ai_overview": g("ai_overview") == "1", "enabled": g("ai_vis_off") != "1"}
     c["alerts"] = {"rank_drop": num("rank_drop", int) or 3, "ai_drop": num("ai_drop", int) or 15}
@@ -708,6 +712,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(connections_html())
         if path == "/leads":
             return self.send(leads_html())
+        if path.startswith("/local") or path.startswith("/api/local-job/"):
+            if local_app.get(self, path, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)) is not False:
+                return
         if path == "/leads.csv":
             fp = os.path.join(DATA, "leads.csv")
             return self.send(open(fp, "rb").read() if os.path.exists(fp) else b"", "text/csv",
@@ -834,6 +841,9 @@ class H(BaseHTTPRequestHandler):
                     return self.send(home_html('<div class="flash err">Enter a website address like https://www.yoursite.com</div>'))
                 host = new_site(url)
                 return self.redirect(f"/job/{enqueue(host)}")
+            if path.startswith("/local/"):
+                if local_app.post(self, path, f) is not False:
+                    return
             if path == "/leads/rotate":
                 webhook_token(rotate=True)
                 return self.redirect("/leads")
@@ -875,6 +885,7 @@ def main():
     if a.host not in ("127.0.0.1", "localhost") and not os.environ.get("APP_PASSWORD"):
         sys.exit("Set APP_PASSWORD before running the app on a public address.")
     apply_secrets()
+    local_app.init(sys.modules[__name__])
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=scheduler, daemon=True).start()
     srv = ThreadingHTTPServer((a.host, a.port), H)
