@@ -54,7 +54,7 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .checks li { display: flex; gap: 10px; align-items: baseline; }
 .checks .ok { color: var(--good-ink); font-weight: 700; width: 16px; } .checks .no { color: var(--crit-ink); font-weight: 700; width: 16px; }
-.checks small { color: var(--ink-3); }
+.checks small { color: var(--ink-3); } .checks .unk { color: var(--warn-ink); font-weight: 700; width: 16px; }
 .nap { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13.5px; } .nap dt { color: var(--ink-2); } .nap dd { margin: 0; }
 .pill { white-space: nowrap; display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
 .pill.good { color: var(--good-ink); } .pill.bad { color: var(--crit-ink); } .pill.mid { color: var(--warn-ink); }
@@ -260,6 +260,7 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
     <button class="tab" role="tab" data-tab="aivis" aria-selected="false">AI answers<span class="count" id="cAi"></span></button>
     <button class="tab" role="tab" data-tab="keywords" aria-selected="false">Keywords<span class="count" id="cKw"></span></button>
     <button class="tab" role="tab" data-tab="trust" aria-selected="false">Trust<span class="count" id="cTrust"></span></button>
+    <button class="tab" role="tab" data-tab="domain" aria-selected="false">Domain health<span class="count" id="cDomain"></span></button>
     <button class="tab" role="tab" data-tab="local" aria-selected="false">Local<span class="count" id="cLocal"></span></button>
     <button class="tab" role="tab" data-tab="links" aria-selected="false">Backlinks<span class="count" id="cLinks"></span></button>
     <button class="tab" role="tab" data-tab="accounts" aria-selected="false">Link accounts<span class="count" id="cAcc"></span></button>
@@ -301,6 +302,7 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
   <section class="tabpanel" id="tab-aivis" hidden><div id="aivis"></div></section>
   <section class="tabpanel" id="tab-keywords" hidden><div id="keywords"></div></section>
   <section class="tabpanel" id="tab-trust" hidden><div id="trust"></div></section>
+  <section class="tabpanel" id="tab-domain" hidden><div id="domain"></div></section>
   <section class="tabpanel" id="tab-local" hidden><div id="local"></div></section>
   <section class="tabpanel" id="tab-links" hidden><div id="links"></div></section>
   <section class="tabpanel" id="tab-accounts" hidden><div id="accounts"></div></section>
@@ -853,6 +855,32 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
         ["Bio page", r => r.bio ? pageLink(r.bio) : `<span class="st-bad">None</span>`], ["Profiles", r => r.profiles.length ? r.profiles.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(shortUrl(u))}</a>`).join("<br>") : "—"]], T.authors)}</div></div>`;
     if (ti.length) h += `<div class="card sec"><h2>Fixes</h2>${ti.map(i => `<div class="site-issue"><div style="min-width:92px">${sevBadge(i.sev)}</div><div><b>${esc(i.title)}</b><div class="why" style="margin:2px 0 0">${esc(i.why)}</div>${i.detail ? `<div style="font-size:13px;margin-top:4px">${esc(i.detail)}</div>` : ""}${i.items ? `<ul class="items">${i.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${fixHtml(i.fix)}</div></div>`).join("")}</div>`;
     $("#trust").innerHTML = h;
+  })();
+
+  // ---------------- Domain health
+  (function () {
+    const M = D.domain;
+    if (!M) { $("#domain").innerHTML = `<div class="card empty">Domain health checks did not run.</div>`; return; }
+    $("#cDomain").textContent = M.score != null ? M.score + "%" : "";
+    const E = M.email || {}, R = M.registration || {};
+    const mark = c => c.ok === true ? `<span class="ok">✓</span>` : c.ok === false ? `<span class="no">✕</span>` : `<span class="unk" title="Couldn't check or not applicable">?</span>`;
+    const group = g => `<ul class="checks">${M.checks.filter(c => c.group === g).map(c => `<li>${mark(c)}<span>${esc(c.label)}${c.detail ? ` <small style="word-break:break-all">${esc(c.detail)}</small>` : ""}</span></li>`).join("")}</ul>`;
+    const di = D.site_issues.filter(i => i.area === "Domain health");
+    const days = d => d == null ? "—" : `<span class="${d <= 7 ? "st-bad" : d <= 30 ? "" : "st-good"}">${d} days</span>`;
+    const listed = (M.blacklists || []).filter(b => b.listed), unk = (M.blacklists || []).filter(b => b.listed == null);
+    let h = `<div class="note"><b>Checks that keep your website reachable and your email out of spam folders</b> for <b>${esc(M.domain)}</b>: SPF, DKIM and DMARC email authentication (Gmail, Yahoo and Outlook require them for bulk senders), major spam blacklists, and when the domain and SSL certificate expire. Email findings don't change the SEO score; you get an email alert for blacklist listings and upcoming expiry.</div>
+      <div class="grid2"><div class="card sec"><h2>Email authentication</h2>${group("Email")}
+        ${(E.dkim && E.dkim.found && E.dkim.found.length) ? `<p class="sub" style="margin-top:10px">DKIM keys: ${E.dkim.found.map(k => `<span class="chip">${esc(k.selector)}${k.revoked ? " (revoked)" : k.key_bits ? " · " + k.key_bits + "-bit" : ""}</span>`).join(" ")}</p>` : ""}
+        ${E.spf && E.spf.lookups != null ? `<p class="sub">SPF uses ${E.spf.lookups} of 10 allowed DNS lookups${E.spf.problems && E.spf.problems.length ? ": " + esc(E.spf.problems.join("; ")) : ""}.</p>` : ""}</div>
+      <div class="card sec"><h2>Expiry</h2>${group("Expiry")}
+        ${table([["What", r => `<b>${esc(r.what)}</b>`], ["Expires", r => esc(r.expires || "—")], ["Left", r => days(r.days), "num"], ["By", r => `<span class="kd">${esc(r.by || "")}</span>`]],
+          [{ what: "Domain " + (R.domain || M.domain), expires: R.expires, days: R.days, by: R.registrar || R.error || "" }].concat((M.ssl || []).map(s => ({ what: "SSL " + s.host, expires: s.expires, days: s.days, by: s.issuer || s.error || "" }))))}</div></div>
+      <div class="card sec"><h2>Blacklists ${listed.length ? `<span class="pill bad">${listed.length} listed</span>` : `<span class="pill good">clean</span>`}</h2>${group("Blacklists")}
+        ${unk.some(b => /spamhaus/i.test(b.list)) && !M.dqs ? `<p class="sub">Spamhaus refused some lookups because they came through a public DNS server. Add a free Spamhaus DQS key on the Connections page to check them.</p>` : ""}
+        ${table([["List", r => `<a href="${esc(r.lookup_url)}" target="_blank" rel="noopener">${esc(r.list)}</a>`], ["Checked", r => `${esc(r.target)} <span class="kd">${esc(r.kind)}</span>`],
+          ["Result", r => r.listed ? `<span class="st-bad">Listed</span> <span class="kd">${esc((r.codes || []).join(", "))}</span>` : r.listed === false ? `<span class="st-good">Clean</span>` : `<span class="kd">Couldn't check: ${esc(r.error || "")}</span>`]], M.blacklists || [])}</div>`;
+    if (di.length) h += `<div class="card sec"><h2>Fixes</h2>${di.map(i => `<div class="site-issue"><div style="min-width:92px">${sevBadge(i.sev)}</div><div><b>${esc(i.title)}</b><div class="why" style="margin:2px 0 0">${esc(i.why)}</div>${i.detail ? `<div style="font-size:13px;margin-top:4px;word-break:break-all">${esc(i.detail)}</div>` : ""}${i.items ? `<ul class="items">${i.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${fixHtml(i.fix)}</div></div>`).join("")}</div>`;
+    $("#domain").innerHTML = h;
   })();
 
   // ---------------- Link accounts

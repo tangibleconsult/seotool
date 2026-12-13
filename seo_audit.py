@@ -261,9 +261,45 @@ ISSUES = {
                            "Linking an author to their LinkedIn or other real profiles lets Google and AI confirm the person exists."),
     "author_photo_verify": ("aio", "notice", "Trust (E-E-A-T)", "Author or team photo may be stock or AI-generated: verify",
                             "Fabricated author profiles (invented names, stock or AI faces) are treated as deceptive. Use real photos of real people."),
+    # ---- Domain health (email authentication, blacklists, expiry)
+    "spf_missing": ("seo", "warning", "Domain health", "No SPF record",
+                    "Without SPF, anyone can send email pretending to be you, and Gmail, Yahoo and Outlook send unauthenticated mail to spam or reject it."),
+    "spf_multiple": ("seo", "critical", "Domain health", "More than one SPF record",
+                     "Two SPF records make SPF fail for every email you send (a permanent error)."),
+    "spf_permissive": ("seo", "critical", "Domain health", "SPF lets anyone send as your domain (+all)",
+                       "+all tells receivers every server in the world is allowed to send your mail, which defeats SPF and invites spoofing."),
+    "spf_weak": ("seo", "notice", "Domain health", "SPF doesn't tell receivers to reject other senders",
+                 "Ending with ?all or nothing leaves receivers to guess about mail from servers you didn't list."),
+    "spf_too_many_lookups": ("seo", "warning", "Domain health", "SPF needs more than 10 DNS lookups",
+                             "Past 10 lookups SPF fails outright, so legitimate mail can land in spam."),
+    "dmarc_missing": ("seo", "warning", "Domain health", "No DMARC policy",
+                      "Gmail and Yahoo require DMARC for bulk senders, and without it spoofed mail using your name gets delivered."),
+    "dmarc_none": ("seo", "notice", "Domain health", "DMARC is monitor-only (p=none)",
+                   "p=none collects reports but doesn't stop anyone spoofing your domain."),
+    "dmarc_no_reports": ("seo", "notice", "Domain health", "DMARC sends no reports",
+                         "Without rua= you never see who is sending mail as your domain or whether your own mail passes."),
+    "dmarc_invalid": ("seo", "warning", "Domain health", "DMARC record is invalid",
+                      "Receivers ignore a DMARC record that is duplicated or missing its p= policy."),
+    "dkim_not_found": ("seo", "notice", "Domain health", "No DKIM key found",
+                       "DKIM signs your mail so receivers can prove it came from you. It's needed for DMARC to pass when mail is forwarded."),
+    "blacklisted": ("seo", "critical", "Domain health", "Domain or mail server is on a blacklist",
+                    "Blacklisted domains and servers get mail blocked or sent to spam, and some security tools block links to them."),
+    "domain_expiry_critical": ("seo", "critical", "Domain health", "Domain expires within a week",
+                               "If the domain lapses the website and email go down, rankings drop, and someone else can register it."),
+    "domain_expiry_warning": ("seo", "warning", "Domain health", "Domain expires within 30 days",
+                              "If the domain lapses the website and email go down, rankings drop, and someone else can register it."),
+    "ssl_invalid": ("seo", "critical", "Domain health", "SSL certificate is invalid or expired",
+                    "Browsers block the page with a security warning, so visitors and Google can't reach it."),
+    "ssl_expiry_critical": ("seo", "critical", "Domain health", "SSL certificate expires within a week",
+                            "When it expires, browsers block the site with a security warning."),
+    "ssl_expiry_warning": ("seo", "warning", "Domain health", "SSL certificate expires within 14 days",
+                           "Certificates normally renew automatically about 30 days early, so this usually means renewal is failing."),
     "near_duplicate": ("seo", "warning", "Content", "Pages with nearly identical text",
                        "Many near-copies (for example city pages with only the town name swapped) can be treated as scaled low-value content and get filtered out."),
 }
+# Email-deliverability findings are reported and alerted on but don't move the SEO score
+UNSCORED = {"spf_missing", "spf_multiple", "spf_permissive", "spf_weak", "spf_too_many_lookups", "dmarc_missing", "dmarc_none",
+            "dmarc_no_reports", "dmarc_invalid", "dkim_not_found", "blacklisted"}
 SEVERITY_WEIGHT = {"critical": 20, "warning": 8, "notice": 3}
 SITE_SEVERITY_WEIGHT = {"critical": 25, "warning": 10, "notice": 4}
 
@@ -1631,7 +1667,7 @@ def score_site(results, site_issues):
     for cat in ("seo", "aio"):
         scored = [r for r in html_res if r[cat] is not None]  # error pages count as 0 for SEO and are skipped for AIO
         page_avg = sum(r[cat] for r in scored) / len(scored) if scored else 0
-        site = 100 - sum(SITE_SEVERITY_WEIGHT[i["sev"]] for i in site_issues if i["cat"] == cat)
+        site = 100 - sum(SITE_SEVERITY_WEIGHT[i["sev"]] for i in site_issues if i["cat"] == cat and i["id"] not in UNSCORED)
         out[cat] = round(0.75 * page_avg + 0.25 * max(0, site))
     out["overall"] = round((out["seo"] + out["aio"]) / 2)
     # area pass rates
@@ -1754,7 +1790,7 @@ def write_outputs(crawler, results, site_issues, site_fixes, brand, scores, out_
         "catalog": {k: {"cat": v[0], "sev": v[1], "area": v[2], "title": v[3], "why": v[4]} for k, v in ISSUES.items()},
         "pages": results, "summary": summary,
         "rankings": extras.get("rankings"), "keywords": extras.get("keywords"), "config": extras.get("config"),
-        "local": extras.get("local"), "speed": extras.get("speed"), "backlinks": extras.get("backlinks"), "accounts": extras.get("accounts"), "pr": extras.get("pr"), "trust": extras.get("trust"), "integrations": extras.get("integrations"),
+        "local": extras.get("local"), "speed": extras.get("speed"), "backlinks": extras.get("backlinks"), "accounts": extras.get("accounts"), "pr": extras.get("pr"), "trust": extras.get("trust"), "domain": extras.get("domain"), "integrations": extras.get("integrations"),
         "ai_visibility": extras.get("ai_visibility"), "alerts": alerts,
         "rank_history": [{"date": h["date"], "ranks": h["ranks"]} for h in history[-12:] if h.get("ranks")],
         "ai_history": [{"date": h["date"], "v": h["ai_vis"]} for h in history[-12:] if h.get("ai_vis") is not None],
@@ -1825,6 +1861,17 @@ def run_audit(url, max_pages=500, workers=6, out_dir=None, ai=False, ai_max=60, 
             pass
         except Exception as e:
             log(f"  Trust check failed: {e}")
+        if (cfg.get("domain_health") or {}).get("enabled", True):
+            try:
+                import seo_domain
+                crawler.progress["phase"] = "Checking domain health (email, blacklists, expiry)"
+                dom = seo_domain.domain_health(cfg, crawler.site_host, make_issue, fix, log)
+                site_issues.extend(dom.pop("issues"))
+                extras["domain"] = dom
+            except ImportError:
+                pass
+            except Exception as e:
+                log(f"  Domain health check failed: {e}")
         n_speed = int(cfg.get("pagespeed_pages", 5) or 0)
         if n_speed > 0 and cfg.get("pagespeed", True):
             crawler.progress["phase"] = "Testing page speed"
