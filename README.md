@@ -10,6 +10,7 @@ Each report has these tabs:
 | Rankings | Google positions, clicks and impressions (Search Console), tracked keywords with live Google and Map Pack rank (SerpApi), and a weekly trend |
 | Keywords | Lead-intent keywords mapped to your pages, trending searches to work in, and pages you're missing |
 | Trust | About and team pages, real authors with bios, stock or AI faces to verify, near-copy pages |
+| Domain health | SPF, DKIM and DMARC email records with paste-ready fixes, spam blacklists for the domain and its mail servers, and how long until the domain registration and SSL certificate expire |
 | Local | NAP (name, address and phone) consistency, LocalBusiness schema, city pages and the listings to claim |
 | Backlinks | Link prospects, the competitor link gap and outreach email drafts |
 | Link accounts | Logins and status for every listing and backlink site, plus a weekly check that each link is still live |
@@ -82,7 +83,8 @@ All of these are optional; the audit always runs without them.
 | DataForSEO | Weekly Google and Map Pack positions from your city, the paid version of the local grid, ChatGPT / Perplexity / Gemini / Google AI Overview tracking, search volume, backlinks, competitor link gap | Pay as you go: about $0.0012 per keyword check, $0.05 per grid keyword, under a cent per AI answer |
 | SerpApi | Backlink prospect searches; rank tracking only if DataForSEO isn't connected | Paid, small free tier |
 | Anthropic (Claude) | Fixes, keyword and link ideas (Haiku 5.5, low cost); this month's trends (Opus 5.5); AI answer tracking if DataForSEO isn't connected | Paid per use |
-| Email (SMTP) | Alerts for rank drops, new critical errors, lost links, AI visibility drops and site down; new-lead emails | Free with your mailbox |
+| Email (SMTP) | Alerts for rank drops, new critical errors, lost links, AI visibility drops, blacklist listings, domain or SSL expiry, and site down; new-lead emails | Free with your mailbox |
+| Spamhaus DQS | Spamhaus blacklist checks when the app runs on a cloud host | Free for low volume |
 | Zoho CRM | One CRM record per PR outlet, with its status shown in the PR tab | Your Zoho plan |
 
 **Search Console:**
@@ -112,6 +114,8 @@ All of these are optional; the audit always runs without them.
 4. Paste it on Connections as "Google Places API key".
 
 How accurate the free heatmap is: it uses Google's own Places search centred on each grid point. That follows the same local ranking as Google Maps, but it is not a capture of the Maps app, so a spot can be off by a place or two. DataForSEO (paid) captures the Maps results themselves; pick it under Settings > Local rank heatmap > Data source if you want that.
+
+**Domain health:** runs with every scan and needs nothing set up. It checks the website's domain; if your email uses a different domain, enter it under Settings > Domain health. Common DKIM selectors (Google, Microsoft 365, Zoho, Mailchimp and others) are found automatically. If you use a custom one, add it there (it's the `s=` value in the DKIM-Signature header of an email you sent). Spamhaus refuses lookups that come through public DNS servers, which is what most cloud hosts use, so on Fly.io or Render get a free Spamhaus DQS key (spamhaus.com, Data Query Service) and paste it on Connections. Until then the Spamhaus rows say "couldn't check" instead of pretending to be clean. Email findings show in the tab and in alerts, but they don't lower the SEO score; an invalid or expiring SSL certificate and an expiring domain do. Installing `dnspython` is optional; the app has its own DNS lookups.
 
 **Bing:** at bing.com/webmasters, go to Settings > API access and copy your API key.
 

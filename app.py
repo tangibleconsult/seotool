@@ -51,6 +51,7 @@ KEYS = [
     ("DATAFORSEO_PASSWORD", "DataForSEO password", ""),
     ("GOOGLE_PLACES_API_KEY", "Google Places API key", "Free local rank heatmap and the no-website business finder (Places API (New))"),
     ("PAGESPEED_API_KEY", "Google PageSpeed Insights key", "Optional; raises the free daily limit"),
+    ("SPAMHAUS_DQS_KEY", "Spamhaus DQS key", "Optional, free: lets the Domain health tab check Spamhaus blacklists from cloud servers"),
     ("BING_WEBMASTER_API_KEY", "Bing Webmaster API key", "Bing positions"),
     ("ZOHO_CLIENT_ID", "Zoho client ID", "PR outlets to Zoho CRM"),
     ("ZOHO_CLIENT_SECRET", "Zoho client secret", ""),
@@ -380,6 +381,7 @@ def settings_html(host, flash=""):
     z = c.get("zoho_crm") or {}
     av = c.get("ai_visibility") or {}
     al = c.get("alerts") or {}
+    dh = c.get("domain_health") or {}
     hours = "\n".join(f"{', '.join(h.get('days', []))}: {h.get('opens')}-{h.get('closes')}" for h in b.get("hours") or [])
     clean = lambda v: "" if isinstance(v, str) and v.startswith("e.g.") else v
     cl = lambda lst: [x for x in (lst or []) if not str(x).startswith("e.g.")]
@@ -432,10 +434,15 @@ def settings_html(host, flash=""):
 <label style="font-weight:400"><input type=checkbox name=ai_overview value=1 {"checked" if av.get("ai_overview", True) else ""}> Google AI Overviews (adds $0.002 per tracked keyword)</label>
 <label style="font-weight:400"><input type=checkbox name=ai_vis_off value=1 {"checked" if av.get("enabled") is False else ""}> Turn AI answer tracking off</label></div>
 </div></div>
+<div class=card><h2>Domain health</h2><p class=hint>Checks SPF, DKIM and DMARC email records, spam blacklists, and when the domain and SSL certificate expire.</p><div class=two>
+<div><label>Email domain <small>blank uses the website's domain</small></label><input type=text name=dh_domain value="{e(dh.get('domain'))}" placeholder="yourcompany.com"></div>
+<div><label>DKIM selectors <small>optional, one per line</small></label><textarea name=dkim_selectors>{e(_lines(dh.get('dkim_selectors')))}</textarea><small>Common ones (google, selector1, zmail…) are checked anyway. Find yours as s= in the DKIM-Signature header of an email you sent.</small></div>
+<div><label><input type=checkbox name=dh_off value=1 {"checked" if dh.get("enabled") is False else ""}> Turn domain health checks off</label></div>
+</div></div>
 <div class=card><h2>Email alerts</h2><p class=hint>Sent after each scan when something gets worse. Set the email server on Connections. Each alert is sent once.</p><div class=two>
 <div><label>Alert when a keyword drops at least this many places</label><input type=number min=1 max=50 name=rank_drop value="{e(al.get('rank_drop', 3))}"></div>
 <div><label>Alert when AI visibility drops this many points</label><input type=number min=1 max=100 name=ai_drop value="{e(al.get('ai_drop', 15))}"></div>
-</div><small>Always alerts on: new critical errors, falling out of the top 10, lost backlinks, and the site not loading.</small></div>
+</div><small>Always alerts on: new critical errors, falling out of the top 10, lost backlinks, blacklist listings, domain or SSL expiry, and the site not loading.</small></div>
 <div class=card><h2>Search Console and Zoho</h2><div class=two>
 <div><label>Search Console property</label><input type=text name=gsc_property value="{e(gsc.get('property'))}" placeholder="sc-domain:yoursite.com"><small>Add the service account's email as a user in Search Console.</small></div>
 <div><label><input type=checkbox name=zoho value=1 {'checked' if z.get('sync') else ''}> Sync PR outlets to Zoho CRM</label><small>Module</small><input type=text name=zoho_module value="{e(z.get('module', 'Leads'))}"></div>
@@ -487,6 +494,8 @@ def save_settings(host, f):
              grid_miles=num("grid_miles") or 1.0, grid_engine=g("grid_engine") or "auto", place_id=g("place_id"))
     c["ai_visibility"] = {**(c.get("ai_visibility") or {}), "prompts": ls("ai_prompts")[:25], "engines": f.get("ai_engines", []),
                           "ai_overview": g("ai_overview") == "1", "enabled": g("ai_vis_off") != "1"}
+    c["domain_health"] = {**(c.get("domain_health") or {}), "enabled": g("dh_off") != "1",
+                          "domain": re.sub(r"^https?://|/.*$", "", g("dh_domain").lower()), "dkim_selectors": ls("dkim_selectors")[:20]}
     c["alerts"] = {"rank_drop": num("rank_drop", int) or 3, "ai_drop": num("ai_drop", int) or 15}
     save_cfg(host, c)
 
