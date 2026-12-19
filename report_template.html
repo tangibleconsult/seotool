@@ -106,6 +106,12 @@ svg text { fill: var(--ink-3); font-size: 11px; font-family: inherit; }
 .alerts { border-left: 4px solid var(--crit); margin-bottom: 16px; } .alerts h2 { margin: 0 0 6px; font-size: 16px; } .alerts ul { margin: 0; padding-left: 20px; }
 /* tabs */
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 8px 0 14px; flex-wrap: wrap; }
+.groups { display: flex; gap: 6px; flex-wrap: wrap; margin: 26px 0 0; }
+.group { border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-weight: 650; padding: 8px 18px; border-radius: 99px; cursor: pointer; }
+.group[aria-selected="true"] { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+.group .count { font-size: 12px; margin-left: 6px; opacity: .8; }
+nav.tabs[hidden] { display: none; }
+.tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--primary); }
 .tab { border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 550; padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--primary); }
 .tab .count { font-size: 12px; color: var(--ink-3); margin-left: 4px; }
@@ -240,34 +246,36 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
 
   <section class="kpis" id="kpis" aria-label="Summary scores"></section>
 
-  <section class="grid2">
-    <div class="card">
-      <h2>Score trend</h2>
-      <div class="legend"><span><i class="swatch" style="background:var(--seo)"></i>SEO</span><span><i class="swatch" style="background:var(--aio)"></i>AIO</span></div>
-      <div class="chart-wrap" id="trend"></div>
-    </div>
-    <div class="card areas">
-      <h2>Health by area <span class="sub" style="font-weight:400">· share of pages with no issues in that area</span></h2>
-      <div id="areas"></div>
-    </div>
-  </section>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab" role="tab" data-tab="issues" aria-selected="true">Fix list<span class="count" id="cIssues"></span></button>
-    <button class="tab" role="tab" data-tab="pages" aria-selected="false">Pages<span class="count" id="cPages"></span></button>
-    <button class="tab" role="tab" data-tab="sitefix" aria-selected="false">Site-wide fixes<span class="count" id="cSite"></span></button>
-    <button class="tab" role="tab" data-tab="rankings" aria-selected="false">Rankings<span class="count" id="cRank"></span></button>
-    <button class="tab" role="tab" data-tab="aivis" aria-selected="false">AI answers<span class="count" id="cAi"></span></button>
-    <button class="tab" role="tab" data-tab="keywords" aria-selected="false">Keywords<span class="count" id="cKw"></span></button>
-    <button class="tab" role="tab" data-tab="trust" aria-selected="false">Trust<span class="count" id="cTrust"></span></button>
-    <button class="tab" role="tab" data-tab="domain" aria-selected="false">Domain health<span class="count" id="cDomain"></span></button>
-    <button class="tab" role="tab" data-tab="local" aria-selected="false">Local<span class="count" id="cLocal"></span></button>
-    <button class="tab" role="tab" data-tab="links" aria-selected="false">Backlinks<span class="count" id="cLinks"></span></button>
-    <button class="tab" role="tab" data-tab="accounts" aria-selected="false">Link accounts<span class="count" id="cAcc"></span></button>
-    <button class="tab" role="tab" data-tab="pr" aria-selected="false">PR<span class="count" id="cPr"></span></button>
-    <button class="tab" role="tab" data-tab="speed" aria-selected="false">Speed<span class="count" id="cSpeed"></span></button>
-    <button class="tab" role="tab" data-tab="changes" aria-selected="false">Since last run<span class="count" id="cChanges"></span></button>
-    <button class="tab" role="tab" data-tab="connect" aria-selected="false">Connections<span class="count" id="cConn"></span></button>
+
+  <nav class="groups" role="tablist" aria-label="Report sections">
+    <button class="group" role="tab" data-group="fix" aria-selected="true">Fix<span class="count" id="g_fix"></span></button>
+    <button class="group" role="tab" data-group="rank" aria-selected="false">Rankings<span class="count" id="g_rank"></span></button>
+    <button class="group" role="tab" data-group="trust" aria-selected="false">Local &amp; trust<span class="count" id="g_trust"></span></button>
+    <button class="group" role="tab" data-group="links" aria-selected="false">Backlinks<span class="count" id="g_links"></span></button>
+  </nav>
+  <nav class="tabs" data-group="fix" aria-label="Fix">
+    <button class="tab" data-tab="issues" aria-pressed="true">Fix list<span class="count" id="cIssues"></span></button>
+    <button class="tab" data-tab="sitefix" aria-pressed="false">Site-wide fixes<span class="count" id="cSite"></span></button>
+    <button class="tab" data-tab="pages" aria-pressed="false">Pages<span class="count" id="cPages"></span></button>
+    <button class="tab" data-tab="inlinks" aria-pressed="false">Internal links<span class="count" id="cInl"></span></button>
+    <button class="tab" data-tab="speed" aria-pressed="false">Speed<span class="count" id="cSpeed"></span></button>
+    <button class="tab" data-tab="changes" aria-pressed="false">Since last scan<span class="count" id="cChanges"></span></button>
+  </nav>
+  <nav class="tabs" data-group="rank" aria-label="Rankings" hidden>
+    <button class="tab" data-tab="rankings" aria-pressed="false">Google rankings<span class="count" id="cRank"></span></button>
+    <button class="tab" data-tab="keywords" aria-pressed="false">Keywords<span class="count" id="cKw"></span></button>
+    <button class="tab" data-tab="aivis" aria-pressed="false">AI answers<span class="count" id="cAi"></span></button>
+  </nav>
+  <nav class="tabs" data-group="trust" aria-label="Local & trust" hidden>
+    <button class="tab" data-tab="local" aria-pressed="false">Local<span class="count" id="cLocal"></span></button>
+    <button class="tab" data-tab="trust" aria-pressed="false">Trust<span class="count" id="cTrust"></span></button>
+    <button class="tab" data-tab="domain" aria-pressed="false">Domain health<span class="count" id="cDomain"></span></button>
+  </nav>
+  <nav class="tabs" data-group="links" aria-label="Backlinks" hidden>
+    <button class="tab" data-tab="links" aria-pressed="false">Link opportunities<span class="count" id="cLinks"></span></button>
+    <button class="tab" data-tab="accounts" aria-pressed="false">Link accounts<span class="count" id="cAcc"></span></button>
+    <button class="tab" data-tab="pr" aria-pressed="false">PR<span class="count" id="cPr"></span></button>
   </nav>
 
   <section class="tabpanel" id="tab-issues">
@@ -309,7 +317,19 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
   <section class="tabpanel" id="tab-pr" hidden><div id="pr"></div></section>
   <section class="tabpanel" id="tab-speed" hidden><div id="speed"></div></section>
   <section class="tabpanel" id="tab-changes" hidden><div id="changes"></div></section>
-  <section class="tabpanel" id="tab-connect" hidden><div id="connect"></div></section>
+  <section class="tabpanel" id="tab-inlinks" hidden><div id="inlinks"></div></section>
+  <h2 style="margin:34px 0 10px">Progress over time</h2>
+  <section class="grid2">
+    <div class="card">
+      <h2>Score trend</h2>
+      <div class="legend"><span><i class="swatch" style="background:var(--seo)"></i>SEO</span><span><i class="swatch" style="background:var(--aio)"></i>AIO</span></div>
+      <div class="chart-wrap" id="trend"></div>
+    </div>
+    <div class="card areas">
+      <h2>Health by area <span class="sub" style="font-weight:400">· share of pages with no issues in that area</span></h2>
+      <div id="areas"></div>
+    </div>
+  </section>
 
   <footer id="foot"></footer>
 </div>
@@ -590,10 +610,20 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
   };
 
   // Tabs
-  $$(".tab").forEach(t => t.addEventListener("click", () => {
-    $$(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
-    $$(".tabpanel").forEach(p => p.hidden = p.id !== "tab-" + t.dataset.tab);
-  }));
+  // Two levels: a section (Fix, Rankings, Local & trust, Backlinks), then the pages inside it. The address bar remembers the page.
+  const showTab = (tab, push) => {
+    const btn = $(`.tab[data-tab="${tab}"]`) || $(".tab");
+    const grp = btn.closest("nav.tabs").dataset.group;
+    $$(".group").forEach(g => g.setAttribute("aria-selected", g.dataset.group === grp));
+    $$("nav.tabs").forEach(n => n.hidden = n.dataset.group !== grp);
+    $$(".tab").forEach(x => x.setAttribute("aria-pressed", x === btn));
+    $$(".tabpanel").forEach(p => p.hidden = p.id !== "tab-" + btn.dataset.tab);
+    if (push) history.replaceState(null, "", "#" + btn.dataset.tab);
+  };
+  $$(".tab").forEach(t => t.addEventListener("click", () => showTab(t.dataset.tab, true)));
+  $$(".group").forEach(g => g.addEventListener("click", () => showTab($(`nav.tabs[data-group="${g.dataset.group}"] .tab`).dataset.tab, true)));
+  window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+  document.addEventListener("click", e => { const a = e.target.closest("a[data-goto]"); if (a) { e.preventDefault(); showTab(a.dataset.goto, true); scrollTo({ top: $("nav.groups").offsetTop - 70, behavior: "smooth" }); } });
 
   // ---------------- Weekly review
   if (D.summary && (D.summary.points.length || D.summary.actions.length)) {
@@ -652,6 +682,19 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
       if (T.serp) cols.push(["In results", r => esc((r.features || []).map(f => ({ ai_overview: "AI Overview", answer_box: "Answer box", featured_snippet: "Featured snippet", related_questions: "People also ask", people_also_ask: "People also ask", local_results: "Map Pack", local_pack: "Map Pack", knowledge_graph: "Knowledge panel", video: "Videos" })[f] || f).join(", ")) || "—"],
         ["Top competitors", r => `<span class="kd">${esc((r.top_competitors || []).slice(0, 3).join(", "))}</span>`]);
       h += `<div class="card sec"><h2>Tracked keywords</h2><p class="why">${T.serp ? `Live Google positions from ${esc(T.location || "the US")}, checked this run via ${esc(T.source || "SerpApi")}, plus` : "Average positions from"} Search Console. Edit the list in Settings.${T.serp ? "" : " Connect DataForSEO for exact positions, Map Pack rank and competitors by city (about $0.0012 per keyword per week)."}${T.serp_error ? ` Rank check error: ${esc(T.serp_error)}` : ""}</p>${table(cols, T.keywords)}</div>`;
+    }
+    const SF = T.keywords.filter(r => r.serp && Object.keys(r.serp).length);
+    if (SF.length) {
+      const FN = { featured_snippet: "Featured snippet", people_also_ask: "People also ask", local_pack: "Map Pack", ai_overview: "AI Overview", video: "Videos", images: "Images", top_stories: "Top stories", knowledge_graph: "Knowledge panel" };
+      const cell = (r, k) => { const f = r.serp[k]; if (!f) return `<span class="sub">—</span>`;
+        return f.ours ? `<span class="pill good">You</span>` : `<span class="pill bad" title="${esc(f.domain || "")}">${esc(f.domain || "Not you")}</span>`; };
+      const keys = Object.keys(FN).filter(k => SF.some(r => r.serp[k]));
+      const owned = SF.reduce((n, r) => n + Object.values(r.serp).filter(f => f.ours).length, 0), shown = SF.reduce((n, r) => n + Object.keys(r.serp).length, 0);
+      const paa = [...new Map(SF.flatMap(r => ((r.serp.people_also_ask || {}).questions || []).map(q => [q.q.toLowerCase(), { ...q, kw: r.keyword }]))).values()];
+      $("#cSerp") && ($("#cSerp").textContent = owned + "/" + shown);
+      h += `<div class="card sec" id="serpfeatures"><h2>Search features: ${owned} of ${shown} are yours</h2><p class="why">Besides the ten blue links, Google shows boxes that take most of the clicks. "You" means your site is the one shown; otherwise it names who has it. Win a featured snippet or "People also ask" spot by answering the question in 40-60 words right under a heading that asks it.</p>
+        ${table([["Keyword", r => `<b>${esc(r.keyword)}</b>`], ...keys.map(k => [FN[k], r => cell(r, k)])], SF)}
+        ${paa.length ? `<h3 style="font-size:15px;margin:16px 0 6px">Questions Google shows ("People also ask")</h3><p class="why">Answer these on the matching page, each under its own heading. They're also what people ask AI assistants.</p>${table([["Question", q => esc(q.q)], ["From keyword", q => esc(q.kw)], ["Your answer shown", q => q.ours ? `<span class="pill good">Yes</span>` : "No"]], paa.slice(0, 40))}` : ""}</div>`;
     }
     if (!g.connected) {
       h += `<div class="card connect"><h2>Connect Google Search Console to see real rankings</h2>
@@ -939,14 +982,22 @@ code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--
         ["Biggest savings", r => `<span class="kd">${esc(r.opportunities.slice(0, 3).map(o => `${o.title} (${(o.savings_ms / 1000).toFixed(1)}s)`).join("; ") || "—")}</span>`]], S.pages)}</div>`;
   })();
 
-  // ---------------- Connections
+  // ---------------- Internal links
   (function () {
-    const I = D.integrations || [];
-    $("#cConn").textContent = I.length ? `${I.filter(x => x.connected).length}/${I.length}` : "";
-    $("#connect").innerHTML = I.length ? `<p class="sub">Every connection is optional. The audit always runs; each one adds data to the report when connected.</p>
-      <div class="card sec">${table([["Service", r => `<b>${esc(r.name)}</b>`], ["Status", r => r.connected ? `<span class="pill good">Connected</span>` : `<span class="pill">Not connected</span>`],
-        ["Adds", r => esc(r.what)], ["Cost", r => esc(r.cost)], ["How to connect", r => `<span class="kd">${esc(r.setup)}</span>`]], I)}</div>` : `<div class="card empty">No connection info.</div>`;
+    const L = D.internal_links || [];
+    $("#cInl").textContent = L.length || "";
+    $("#inlinks").innerHTML = L.length ? `<p class="sub">Pages that mention another page's topic but don't link to it. Turning those words into a link helps Google and AI assistants understand which page is about what, and passes authority to pages that need it. Pages with the fewest links pointing to them come first.</p>
+      <div class="card sec">${table([["Page to link to", r => `${pageLink(r.target)}<div class="kd">${esc(r.target_title || "")} · ${r.inlinks} internal link${r.inlinks === 1 ? "" : "s"} now</div>`],
+        ["Link these words", r => `<b>“${esc(r.anchor)}”</b>`],
+        ["On these pages", r => r.sources.map(pageLink).join("<br>") + (r.more ? `<div class="kd">and ${r.more} more</div>` : "")]], L)}</div>`
+      : `<div class="card empty">No internal link suggestions: pages that mention each other already link to each other${D.pages.length < 5 ? ", or the site is too small to compare" : ""}.</div>`;
   })();
+
+  // Section counts, the JavaScript-rendering note, and the starting page
+  const cnt = id => parseInt(($("#" + id) || {}).textContent) || 0;
+  $("#g_fix").textContent = cnt("cIssues") || "";
+  if (D.render && D.render.used) $("#truncNote").insertAdjacentHTML("beforeend", ` <b>JavaScript site:</b> ${esc(D.render.reason)}`);
+  showTab(location.hash.slice(1) || "issues");
 
   $("#foot").innerHTML = `Generated by ${esc(D.brand_name || "SEO & AIO Audit")} v${esc(D.version)} · robots.txt ${D.robots ? "found" : "missing"} · llms.txt ${D.llms ? "found" : "missing"}. ` +
     `Scores: each page starts at 100 and loses 20 per critical, 8 per warning and 3 per notice issue type; site-wide issues count for 25% of each score.`;

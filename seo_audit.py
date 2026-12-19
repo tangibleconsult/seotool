@@ -633,8 +633,72 @@ def find_schema(objs, names):
 # ----------------------------------------------------------------------------------------------
 # Crawler
 # ----------------------------------------------------------------------------------------------
+class JSRenderer:
+    """Renders pages in headless Chromium (Playwright) for sites built with React, Vue, Angular and similar, so the audit sees
+    what a browser sees. One browser in its own thread (Playwright isn't thread-safe); crawler threads queue URLs to it.
+    Optional: pip install playwright && playwright install chromium."""
+
+    def __init__(self, timeout_ms=30000):
+        import queue as _q
+        self.q, self.timeout_ms, self.error = _q.Queue(), timeout_ms, None
+        self.ready = threading.Event()
+        threading.Thread(target=self._run, daemon=True).start()
+        self.ready.wait(90)
+        if not self.ready.is_set():
+            self.error = "the browser didn't start in time"
+
+    def _run(self):
+        try:
+            from playwright.sync_api import sync_playwright
+            exe = os.environ.get("CHROMIUM_PATH") or None
+            with sync_playwright() as p:
+                browser = p.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"], **({"executable_path": exe} if exe else {}))
+                ctx = browser.new_context(user_agent=USER_AGENT + " (rendering)")
+                self.ready.set()
+                while True:
+                    item = self.q.get()
+                    if item is None:
+                        break
+                    url, box, ev = item
+                    try:
+                        pg = ctx.new_page()
+                        try:
+                            resp = pg.goto(url, wait_until="networkidle", timeout=self.timeout_ms)
+                        except Exception:
+                            resp = None  # networkidle can time out on chatty sites; use what has rendered
+                        box["html"] = pg.content()
+                        box["status"] = resp.status if resp else 200
+                        pg.close()
+                    except Exception as e:
+                        box["error"] = str(e)[:200]
+                    ev.set()
+                browser.close()
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"[:300]
+            self.ready.set()
+
+    def render(self, url):
+        if self.error:
+            return None
+        box, ev = {}, threading.Event()
+        self.q.put((url, box, ev))
+        ev.wait(self.timeout_ms / 1000 + 30)
+        return box.get("html")
+
+    def close(self):
+        self.q.put(None)
+
+
+def playwright_available():
+    try:
+        import playwright  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 class Crawler:
-    def __init__(self, start_url, max_pages=500, workers=6, delay=0.0, log=print):
+    def __init__(self, start_url, max_pages=500, workers=6, delay=0.0, log=print, render_js="off"):
         if not re.match(r"^https?://", start_url, re.I):
             start_url = "https://" + start_url
         self.start_url = normalize_url(start_url)
@@ -652,6 +716,9 @@ class Crawler:
         self.site_host = None
         self.origin = None
         self.progress = {"crawled": 0, "queued": 0, "phase": "starting"}
+        self.render_mode = render_js or "off"   # off | auto | on
+        self.renderer = None
+        self.render_info = {"mode": self.render_mode, "used": False, "reason": ""}
 
     # -- site files
     def _site_files(self):
@@ -735,6 +802,19 @@ class Crawler:
         if res["status"] != 200 or "html" not in page["content_type"].lower():
             return page, []
         text = decode_body(res["body"], res["headers"])
+        if self.renderer:
+            raw = PageParser(page["final_url"])
+            try:
+                raw.feed(text)
+                raw.close()
+            except Exception:
+                pass
+            # what crawlers that don't run JavaScript (most AI bots) see; the js_rendered check uses these
+            page.update(raw_words_all=raw.words_all, raw_scripts=raw.script_count, raw_root_app_div=raw.root_app_div)
+            rendered = self.renderer.render(page["final_url"])
+            if rendered:
+                text = rendered
+                page["rendered"] = True
         parser = PageParser(page["final_url"])
         try:
             parser.feed(text)
@@ -793,10 +873,45 @@ class Crawler:
                 found.append(u)
         return page, found
 
+    def _start_renderer(self):
+        """auto: render only when the home page's HTML is nearly empty and script-heavy (a JavaScript app)."""
+        if self.render_mode not in ("auto", "on"):
+            return
+        if self.render_mode == "auto":
+            res = fetch(self.start_url)
+            pp = PageParser(self.start_url)
+            try:
+                pp.feed(decode_body(res["body"], res["headers"]))
+            except Exception:
+                pass
+            if not (pp.words_all < 120 and (pp.script_count >= 3 or pp.root_app_div)):
+                self.render_info["reason"] = "Not needed: the page content is in the HTML."
+                return
+        if not playwright_available():
+            self.render_info["reason"] = "This looks like a JavaScript site, but the browser isn't installed (pip install playwright && playwright install chromium)."
+            self.log("  " + self.render_info["reason"])
+            return
+        self.progress["phase"] = "Starting a browser to render JavaScript"
+        r = JSRenderer()
+        if r.error:
+            self.render_info["reason"] = f"The browser couldn't start: {r.error}"
+            self.log("  " + self.render_info["reason"])
+            return
+        self.renderer = r
+        self.render_info.update(used=True, reason="Pages were rendered in a real browser, like Google does." if self.render_mode == "on" else
+                                "This is a JavaScript site, so pages were rendered in a real browser, like Google does.")
+        self.log("  " + self.render_info["reason"])
+        if self.workers > 3:
+            self.workers = 3
+
     def crawl(self):
         t0 = time.time()
         self._site_files()
         self.log(f"Site: {self.origin}  |  sitemap URLs: {len(self.sitemap_urls)}  |  robots.txt: {'yes' if self.robots_txt else 'no'}")
+        try:
+            self._start_renderer()
+        except Exception as e:
+            self.render_info["reason"] = f"Rendering skipped: {e}"
         self.progress["phase"] = "Crawling pages"
         queue = deque([(self.start_url, 0)])
         queued = {self.start_url}
@@ -841,6 +956,8 @@ class Crawler:
                 if r["error"] == "head_not_allowed":
                     r = fetch(u, "GET", 15, 1024)
                 self.link_status[u] = (r["status"], normalize_url(r["final_url"]) or u)
+        if self.renderer:
+            self.renderer.close()
         self.truncated = bool(queue)
         self.duration = round(time.time() - t0, 1)
         self.progress["phase"] = "Analysing"
@@ -1301,8 +1418,10 @@ def page_checks(p, crawler, brand, inlinks, titles, descs, titles_by_url, home):
             I.append(make_issue("hreflang_no_return", f"{len(no_ret)} alternate(s) don't link back", fix("steps", "Add matching hreflang tags on each alternate page that point back to this page."), no_ret))
 
     # ---- AIO: crawlability
-    if p.get("words_all", 0) < 60 and (p.get("scripts", 0) >= 3 or p.get("root_app_div")):
-        I.append(make_issue("js_rendered", f"Only {p.get('words_all', 0)} words in the raw HTML; {p.get('scripts', 0)} scripts",
+    raw_w, raw_s = p.get("raw_words_all", p.get("words_all", 0)), p.get("raw_scripts", p.get("scripts", 0))
+    if raw_w < 60 and (raw_s >= 3 or p.get("raw_root_app_div", p.get("root_app_div"))):
+        I.append(make_issue("js_rendered", f"Only {raw_w} words in the raw HTML; {raw_s} scripts" +
+                            (" (Google renders it; most AI crawlers don't)" if p.get("rendered") else ""),
                             fix("steps", "Serve the main content in the initial HTML using server-side rendering or static pre-rendering "
                                          "(e.g. Next.js SSR/SSG, Nuxt SSR, prerender.io). Check by viewing the page source, not the inspector.")))
 
@@ -1792,7 +1911,8 @@ def write_outputs(crawler, results, site_issues, site_fixes, brand, scores, out_
         "pages": results, "summary": summary,
         "rankings": extras.get("rankings"), "keywords": extras.get("keywords"), "config": extras.get("config"),
         "local": extras.get("local"), "speed": extras.get("speed"), "backlinks": extras.get("backlinks"), "accounts": extras.get("accounts"), "pr": extras.get("pr"), "trust": extras.get("trust"), "domain": extras.get("domain"), "integrations": extras.get("integrations"),
-        "ai_visibility": extras.get("ai_visibility"), "alerts": alerts,
+        "ai_visibility": extras.get("ai_visibility"), "alerts": alerts, "internal_links": extras.get("internal_links"),
+        "render": extras.get("render"),
         "rank_history": [{"date": h["date"], "ranks": h["ranks"]} for h in history[-12:] if h.get("ranks")],
         "ai_history": [{"date": h["date"], "v": h["ai_vis"]} for h in history[-12:] if h.get("ai_vis") is not None],
     }
@@ -1823,7 +1943,7 @@ def write_outputs(crawler, results, site_issues, site_fixes, brand, scores, out_
 
 def run_audit(url, max_pages=500, workers=6, out_dir=None, ai=False, ai_max=60, delay=0.0, log=print, crawler_ref=None, cfg=None):
     out_dir = out_dir or os.path.join(TOOL_DIR, "reports")
-    crawler = Crawler(url, max_pages=max_pages, workers=workers, delay=delay, log=log)
+    crawler = Crawler(url, max_pages=max_pages, workers=workers, delay=delay, log=log, render_js=(cfg or {}).get("render_js", "auto"))
     if crawler_ref is not None:
         crawler_ref.append(crawler)
     log(f"Auditing {crawler.start_url} (up to {max_pages} pages)")
@@ -1837,8 +1957,19 @@ def run_audit(url, max_pages=500, workers=6, out_dir=None, ai=False, ai_max=60, 
     if ai:
         crawler.progress["phase"] = "Writing fixes with Claude"
         ai_used = ai_rewrite(results, crawler, brand, ai_max, log)
-    extras = {}
+    extras = {"render": crawler.render_info}
     cfg = cfg or {"_dir": TOOL_DIR}
+    try:
+        import seo_research
+        crawler.progress["phase"] = "Finding internal link opportunities"
+        seo_research.save_index(out_dir, crawler)  # also used by competitor comparison and content briefs
+        docs = [seo_research.page_doc(p) for p in crawler.pages.values() if p.get("is_html") and p.get("status") == 200]
+        extras["internal_links"] = seo_research.internal_links(docs, brand)
+        log(f"Internal links: {len(extras['internal_links'])} suggestions")
+    except ImportError:
+        pass
+    except Exception as e:
+        log(f"  Internal link suggestions failed: {e}")
     try:
         import seo_integrations as integ
     except ImportError:

@@ -61,10 +61,18 @@ To switch on the optional connections, run `pip install -r requirements.txt`. Th
 - **Link accounts / PR list (per site):** these are editable tables.
   - Never type a password: keep passwords in a password manager and write the entry's name under "Password saved in".
   - Paste the page where your link appears, and every scan checks that it's still there.
-- **Local:** two tools.
-  - **Rank heatmap:** your Google Maps position from a grid of points (3×3 up to 9×9) around your business, on a street map, with average rank where found (ARP), average total rank (ATRP), share of local voice (% of points in the top 3), change since the last run, and the competitors who take the top 3 most often. Runs on demand and with every weekly scan.
-  - **Businesses without a website:** enter a ZIP code or town, a radius and a type of business. It lists nearby businesses whose listing has no website. **Make home page** writes a one-file draft home page from their listing (Claude if the Anthropic key is set, a clean template otherwise; real reviews only, unknown facts left as [placeholders]). Open or download it, and **Add to Zoho** creates a CRM lead with source "No-website finder" and a link to the draft. CSV download included.
-- **Leads:** people who used the free-audit form on your website, with a CSV download and the code to paste on your site.
+- **Competitors (per site):** add a competitor's address. It is crawled the same way and compared with you: pages, words, topics they cover that you don't, schema, speed and AI-readiness. With DataForSEO connected you also see their ranking keywords and traffic estimate.
+- **Content briefs (per site):** enter a search. The app reads the pages that rank for it and writes a brief (outline, questions to answer, terms to use, length). Paste your draft or a page address to grade it against the brief.
+- **Report:** four groups. **Fix** (fix list, site-wide fixes, pages, internal link suggestions, speed, since last scan), **Rankings** (positions, search features such as snippets, People Also Ask and AI Overviews, AI answers, trends, keywords), **Local & trust** and **Backlinks**. Score trend sits below.
+- **Local:** four tabs.
+  - **Rank heatmap:** your Google Maps position from a grid of points (3×3 up to 9×9) around your business, with ARP, ATRP, share of local voice, change since the last run, and the competitors who take the top 3 most often.
+  - **Google profile:** views, searches, calls, direction requests and website clicks from your Business Profile, compared with the previous 28 days, and Google posts you can write (or have Claude draft) and schedule. Due posts publish on their own.
+  - **Reviews:** new reviews are checked daily and emailed to you. Claude drafts a reply you can edit before posting. Review requests send your Google review link to customers by email (nobody is asked twice within 90 days).
+  - **Listings:** the directories worth being on for your business, a copy-ready kit (name, address, phone, descriptions in several lengths), and a tracker for each listing's status.
+- **Leads:** one page for every lead, from the website form, your form webhooks, people you add by hand, and the no-website finder. Filter by tag or status, edit names and notes as you learn them, then **Add to CRM** (Zoho needs a last name) or **Send to webhook** (for Zoho Flow, Zapier or Make).
+  - **Finder (Leads > Find businesses):** enter a town, radius and type of business to list nearby businesses with no website. For each one: **Make site** (a one-page draft from their listing), **Email intro** (sent from your mailbox with a link to the draft), **Send to Leads** (tagged "no website").
+  - **Capture:** the free-audit widget code and webhook guides.
+- **Client logins (Settings > Client logins):** give a client a username and password and pick their sites. They see only those reports and can't change anything.
 - **Branding:** the app name, tagline, logo and colours live in `brand.py`. Change `NAME` there (or set the `APP_NAME` environment variable) to rename the whole app.
 - **Connections:** paste API keys once. They're stored on the server only, never shown again, and never written into reports.
 
@@ -85,7 +93,10 @@ All of these are optional; the audit always runs without them.
 | Anthropic (Claude) | Everything it writes: fixes, keyword and link ideas, intro emails, review replies, Google posts, content briefs (all Opus 5.5, the best writing model); AI answer tracking if DataForSEO isn't connected (Haiku 5.5) | Paid per use |
 | Email (SMTP) | Alerts for rank drops, new critical errors, lost links, AI visibility drops, blacklist listings, domain or SSL expiry, and site down; new-lead emails | Free with your mailbox |
 | Spamhaus DQS | Spamhaus blacklist checks when the app runs on a cloud host | Free for low volume |
-| Zoho CRM | One CRM record per PR outlet, with its status shown in the PR tab | Your Zoho plan |
+| Zoho CRM | Leads sent with Add to CRM, and one CRM record per PR outlet | Your Zoho plan |
+| Google Business Profile | Profile statistics, scheduled posts, reviews and replies | Free; Google must approve API access first |
+| Outgoing lead webhook | Sends leads to Zoho Flow, Zapier or Make, by button or automatically | Free |
+| Playwright (Chromium) | Reads sites built with JavaScript (React, Wix, some AI site builders) the way a browser sees them | Free |
 
 **Search Console:**
 1. Verify your site at search.google.com/search-console. A Domain property works best.
@@ -117,6 +128,15 @@ How accurate the free heatmap is: it uses Google's own Places search centred on 
 
 **Domain health:** runs with every scan and needs nothing set up. It checks the website's domain; if your email uses a different domain, enter it under Settings > Domain health. Common DKIM selectors (Google, Microsoft 365, Zoho, Mailchimp and others) are found automatically. If you use a custom one, add it there (it's the `s=` value in the DKIM-Signature header of an email you sent). Spamhaus refuses lookups that come through public DNS servers, which is what most cloud hosts use, so on Fly.io or Render get a free Spamhaus DQS key (spamhaus.com, Data Query Service) and paste it on Connections. Until then the Spamhaus rows say "couldn't check" instead of pretending to be clean. Email findings show in the tab and in alerts, but they don't lower the SEO score; an invalid or expiring SSL certificate and an expiring domain do. Installing `dnspython` is optional; the app has its own DNS lookups.
 
+**Google Business Profile:**
+1. In console.cloud.google.com, request access to the Business Profile APIs (Google's form asks for your project number; approval takes a few days).
+2. Once approved, enable **My Business Account Management API**, **My Business Business Information API** and **Business Profile Performance API**.
+3. Create an OAuth client (Desktop app) and get a refresh token with the scope `https://www.googleapis.com/auth/business.manage` (the OAuth Playground works).
+4. Paste the client ID, secret and refresh token on Connections, then pick your location on Local > Google profile.
+Until it's approved, Reviews still works read-only through the Google Places key (the 5 newest reviews).
+
+**Sites built with JavaScript:** run `pip install playwright` and then `playwright install chromium`. The crawler switches to a real browser on its own when a page looks empty without JavaScript (Settings > JavaScript rendering: Auto, Always or Off). Without it, those pages are read as they arrive and flagged.
+
 **Bing:** at bing.com/webmasters, go to Settings > API access and copy your API key.
 
 ## Good to know
@@ -124,7 +144,8 @@ How accurate the free heatmap is: it uses Google's own Places search centred on 
 - **No auto-posted links.** Auto-posted, bought or networked links break Google's spam policies and can get a site demoted, so the Backlinks tab finds real prospects and drafts the request instead.
 - **AI-written content is fine** with Google when it's accurate, helpful and reviewed by a real expert. The Trust tab flags what does get demoted: invented authors, stock or AI faces presented as real people, and mass near-copy pages.
 - **Press-release links are usually nofollow.** Their value is visibility and AI-search citations. Real editorial links come from journalist requests and local news.
-- **Not included:** Google Business Profile statistics, because Google requires an approved application for that API.
+- **Nothing is published to your site.** Optimize page and the content tools only write recommendations and copy for you to paste. Google posts and review replies go to your Business Profile only when you press the button or schedule them.
+- **Claude costs:** Claude runs on your own Anthropic API key (console.anthropic.com credits, billed separately from a Claude.ai plan). A weekly scan of a 25-page site with Claude on costs roughly $0.50 to $1; the scan itself is free. Turn Claude off per site in Settings to scan for $0.
 
 ## Command line (optional)
 
