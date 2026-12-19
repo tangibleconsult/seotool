@@ -35,6 +35,7 @@ import seo_audit  # noqa: E402
 import seo_extras  # noqa: E402
 import seo_leads  # noqa: E402
 import local_app  # noqa: E402
+import seo_tracker  # noqa: E402
 import brand  # noqa: E402
 
 DATA = os.path.abspath(os.environ.get("DATA_DIR") or os.path.join(TOOL_DIR, "data"))
@@ -298,7 +299,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 def page(title, body, active="", authed=True):
     nav = ""
     if authed:
-        links = [("/", "Sites"), ("/local", "Local"), ("/leads", "Leads"), ("/connections", "Connections")]
+        links = [("/", "Sites"), ("/local", "Local"), ("/leads", "Leads"), ("/tracker", "Lead tracker"), ("/connections", "Connections")]
         nav = f"<nav class=app><a class=wm href='/'>{brand.wordmark(28)}</a>" + "".join(
             f'<a href="{u}" class="{"on" if active == u else ""}">{t}</a>' for u, t in links) + \
               ('<a href="/logout">Sign out</a>' if os.environ.get("APP_PASSWORD") else "") + "</nav>"
@@ -712,6 +713,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(connections_html())
         if path == "/leads":
             return self.send(leads_html())
+        if path == "/tracker":
+            return self.send(page("Lead tracker", seo_tracker.page_body(DATA), "/tracker"))
         if path.startswith("/local") or path.startswith("/api/local-job/"):
             if local_app.get(self, path, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)) is not False:
                 return
@@ -844,6 +847,27 @@ class H(BaseHTTPRequestHandler):
             if path.startswith("/local/"):
                 if local_app.post(self, path, f) is not False:
                     return
+            if path.startswith("/tracker/"):
+                rid = f.get("id", [""])[0]
+                rec = {k: f.get(k, [""])[0] for k, _ in seo_tracker.FIELDS}
+                msg = ""
+                if path == "/tracker/save":
+                    seo_tracker.update(DATA, rid, rec) if rid else seo_tracker.add(DATA, rec)
+                elif path == "/tracker/delete":
+                    seo_tracker.delete(DATA, rid)
+                elif path == "/tracker/from-finder":
+                    b = local_app.load_store()["rows"].get(rid) or {}
+                    seo_tracker.add(DATA, {"company": b.get("name"), "address": b.get("address"), "phone": b.get("phone"), "email": b.get("email"),
+                                           "notes": " ".join(x for x in [b.get("category"), b.get("map_url")] if x)})
+                elif path == "/tracker/crm":
+                    try:
+                        seo_tracker.to_crm(DATA, rid)
+                        msg = '<div class=flash>Moved to Zoho CRM.</div>'
+                    except Exception as ex:
+                        msg = f'<div class="flash err">{e(ex)}</div>'
+                if msg:
+                    return self.send(page("Lead tracker", seo_tracker.page_body(DATA, msg), "/tracker"))
+                return self.redirect("/tracker")
             if path == "/leads/rotate":
                 webhook_token(rotate=True)
                 return self.redirect("/leads")

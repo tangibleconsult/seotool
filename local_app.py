@@ -264,6 +264,7 @@ def finder_html(flash="", job=""):
                   f'<form method=post action="/local/page"><input type=hidden name=id value="{rid}"><button class=primary>Make home page</button></form>'
             crm = (f'<span class="pill good">In Zoho</span>' if r.get("crm_id") else
                    f'<form method=post action="/local/crm"><input type=hidden name=id value="{rid}"><button {zoho_attr}>Add to Zoho</button></form>')
+            crm += f' <form method=post action="/tracker/from-finder"><input type=hidden name=id value="{rid}"><button title="Add to the lead tracker">Track</button></form>'
             meta = " · ".join(x for x in [e(r.get("category")), f'{r["distance_mi"]} mi' if r.get("distance_mi") is not None else "",
                                           f'{r["rating"]}★ ({r.get("reviews") or 0})' if r.get("rating") else ""] if x)
             tr.append(f'''<tr><td><b>{e(r.get("name"))}</b><div class=hint>{meta}</div></td><td>{e(r.get("address")) or '<span class=hint>—</span>'}</td>
