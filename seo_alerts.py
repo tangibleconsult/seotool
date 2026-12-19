@@ -21,8 +21,16 @@ def smtp_ready():
     return bool(os.environ.get("SMTP_HOST") and os.environ.get("ALERT_EMAIL"))
 
 
-def send_email(subject, body, to=None, log=print):
-    if not smtp_ready():
+def mail_ready():
+    """Enough to send any email (intro emails, review requests); alerts also need ALERT_EMAIL."""
+    return bool(os.environ.get("SMTP_HOST") and (os.environ.get("ALERT_FROM") or os.environ.get("SMTP_USER")))
+
+
+def send_email(subject, body, to=None, log=print, reply_to=None, attachments=None, html_body=None, raise_errors=False):
+    """attachments: [(filename, bytes, "text/html")]. With raise_errors the SMTP error is raised so the caller can show it."""
+    if not (mail_ready() if to else smtp_ready()):
+        if raise_errors:
+            raise RuntimeError("Set the email server (SMTP) on Connections first.")
         return False
     host, port = os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or 465)
     user, pw = os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASSWORD")
@@ -30,7 +38,14 @@ def send_email(subject, body, to=None, log=print):
     msg["Subject"], msg["From"] = subject, os.environ.get("ALERT_FROM") or user
     msg["To"] = to or os.environ["ALERT_EMAIL"]
     msg["Date"] = formatdate(localtime=True)
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg.set_content(body)
+    if html_body:
+        msg.add_alternative(html_body, subtype="html")
+    for name, data, mime in attachments or []:
+        main, _, sub = mime.partition("/")
+        msg.add_attachment(data, maintype=main, subtype=sub or "octet-stream", filename=name)
     try:
         ctx = ssl.create_default_context()
         if port == 465:
@@ -47,6 +62,8 @@ def send_email(subject, body, to=None, log=print):
         return True
     except Exception as e:
         log(f"  Email failed: {e}")
+        if raise_errors:
+            raise RuntimeError(f"The email server said: {e}")
         return False
 
 

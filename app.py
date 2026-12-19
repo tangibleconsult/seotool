@@ -35,6 +35,7 @@ import seo_audit  # noqa: E402
 import seo_extras  # noqa: E402
 import seo_leads  # noqa: E402
 import local_app  # noqa: E402
+import leads_app  # noqa: E402
 import brand  # noqa: E402
 
 DATA = os.path.abspath(os.environ.get("DATA_DIR") or os.path.join(TOOL_DIR, "data"))
@@ -64,9 +65,11 @@ KEYS = [
     ("SMTP_PASSWORD", "SMTP password", "Use an app-specific password (Zoho: Security > App passwords)"),
     ("ALERT_FROM", "Send alerts from", "Optional; defaults to the SMTP username"),
     ("ALERT_EMAIL", "Send alerts to", "One or more addresses, comma-separated"),
-    ("APP_URL", "This app's public address", "Used for links in alert emails, e.g. https://seo.yourcompany.com"),
+    ("APP_URL", "This app's public address", "Used for links in emails (alerts, draft-site links in intro emails), e.g. https://seo.yourcompany.com"),
+    ("LEAD_WEBHOOK_URL", "Outgoing lead webhook", "Optional: an https address (Zoho Flow Webhook trigger, Zapier, Make) that receives a lead when you press Send to webhook"),
+    ("LEAD_WEBHOOK_AUTO", "Send every new lead to that webhook automatically", "Type 1 to turn on, leave blank for off"),
 ]
-PLAIN_KEYS = {"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "ALERT_FROM", "ALERT_EMAIL", "APP_URL"}
+PLAIN_KEYS = {"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "ALERT_FROM", "ALERT_EMAIL", "APP_URL", "LEAD_WEBHOOK_URL", "LEAD_WEBHOOK_AUTO"}
 KEY_NAMES = {k for k, _, _ in KEYS}
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -609,47 +612,6 @@ def save_csv(host, kind, f):
     os.replace(tmp, p)
 
 
-def leads_html():
-    rows = seo_leads.load_leads(DATA)
-    base = os.environ.get("APP_URL", "").rstrip("/") or "https://YOUR-APP-ADDRESS"
-    sites = list_sites()
-    snippet = (f'<div id="seo-audit-widget"></div>\n<script src="{base}/widget.js" data-site="{sites[0] if sites else "yoursite.com"}" '
-               f'data-title="Free SEO &amp; AI search audit" data-color="#23B729" data-text-color="#04140A" async></script>')
-    token = webhook_token()
-    hook = f"{base}/hooks/lead?token={token}" + (f"&site={sites[0]}" if sites else "")
-    gs = seo_leads.GOOGLE_APPS_SCRIPT.replace("__HOOK_URL__", hook)
-    tr = "".join(f"<tr><td>{e(r.get('date', '').replace('T', ' '))}<div class=hint>{e(r.get('source') or 'Website form')}</div></td><td><b>{e(r.get('name'))}</b><div class=hint>{e(r.get('email'))}<br>{e(r.get('phone'))}</div></td>"
-                 f"<td><a href=\"{e(r.get('website'))}\" target=_blank rel=noopener>{e(r.get('website'))}</a></td><td>{score_pill(int(r['score'])) if (r.get('score') or '').isdigit() else '—'}</td>"
-                 f"<td class=hint>{e(r.get('top_issues'))}</td><td class=hint>{e(r.get('crm'))}</td></tr>" for r in rows[:500])
-    body = f'''<h1>Leads</h1><p class=sub>People who ran the free audit on your website. New leads are also emailed to you (set the email server on Connections) and, if turned on in a site's Settings, added to Zoho CRM.</p>
-<div class=card><h2>Add the free-audit form to your website</h2><p class=hint>Paste this where the form should appear (a page builder's "HTML" or "Embed code" block works). It shows a short form, scans the visitor's home page in about 30 seconds, and shows their score with the top problems.</p>
-<textarea readonly onclick="this.select()" style="min-height:70px">{e(snippet)}</textarea>{'' if os.environ.get("APP_URL") else '<small>Set "This app\'s public address" on Connections so the code points to your app.</small>'}
-<small>Limits: 5 audits per visitor per hour, 60 per hour in total. Only public websites can be scanned.</small></div>
-<div class=card><h2>Connect forms you already use</h2><p class=hint>Send submissions from Zoho Forms, Zoho Flow, Zoho SalesIQ, Google Forms or any tool that can call a webhook. Each one is audited (if it has a website, or a business email we can take the website from), saved here, added to Zoho CRM if that's on, and emailed to you. Field names don't need to match: the app finds name, email, phone, website, company and message on its own.</p>
-<label for=hookurl>Your webhook address <small>keep it private: anyone with it can add leads</small></label>
-<input id=hookurl type=text readonly value="{e(hook)}" onclick="this.select()">
-<div class=row><form method=post action="/leads/rotate" onsubmit="return confirm('Make a new address? Forms using the old one will stop sending leads until you update them.')"><button>Make a new address</button></form></div>
-<details style="margin-top:14px"><summary><b>Zoho Forms</b> (direct, no Flow needed)</summary><ol class=hint>
-<li>Open the form, then <b>Integrations</b> under Developer &amp; Automation, then <b>Webhooks</b> and <b>Configure Webhook</b>.</li>
-<li>Paste the address above as the Webhook URL. Content Type: <b>application/json</b>. Authorization: General.</li>
-<li>Under Payload Parameters, add <code>name</code>, <code>email</code>, <code>phone</code> and <code>website</code> and pick the matching form fields (any names work; these are just clearest).</li>
-<li>Save and submit a test entry. It appears in the table below within a minute.</li></ol></details>
-<details><summary><b>Zoho Flow</b> (for SalesIQ, Bookings, CRM web forms and anything else in Flow)</summary><ol class=hint>
-<li>Create a flow with your app's trigger, for example a new Zoho Forms entry or a SalesIQ visitor or chat event.</li>
-<li>Add <b>Logic &gt; Webhooks &gt; Send Webhook</b>. Choose No Authentication, Request <b>POST</b>, and paste the address above as the HTTP URL. Add <code>&amp;source=zoho-flow</code> to the end so leads show where they came from.</li>
-<li>Content-Type <b>JSON</b>. Add body parameters <code>name</code>, <code>email</code>, <code>phone</code>, <code>website</code>, <code>company</code> and <code>message</code>, mapped from the trigger's fields.</li>
-<li>Save, click Test, then turn the flow on.</li></ol></details>
-<details><summary><b>Zoho SalesIQ</b></summary><p class=hint>Easiest through Zoho Flow (above) with the SalesIQ trigger that fires when a visitor leaves their details. SalesIQ's own Workflows can also send a webhook (Data Workflow, Visitor module, <i>visitor.updated</i>): paste the address above with <code>&amp;source=salesiq</code> as the request URL. The app finds the visitor's name, email and phone in SalesIQ's data on its own.</p></details>
-<details><summary><b>Google Forms</b></summary><ol class=hint><li>In the form, open the three-dot menu, then <b>Apps Script</b>. Replace everything with the script below and Save.</li>
-<li>Click Triggers (clock icon), then <b>Add trigger</b>: function <code>onFormSubmit</code>, event source <b>From form</b>, event type <b>On form submit</b>. Approve the permissions.</li>
-<li>Ask for email in the form (or turn on "Collect email addresses"). A website question is optional: without one, the app uses the domain of a business email.</li></ol>
-<textarea readonly onclick="this.select()" style="min-height:190px">{e(gs)}</textarea></details>
-<details><summary><b>Anything else</b> (Zapier, Make, Typeform, HubSpot, your developer)</summary><p class=hint>POST JSON or form data to the address. You can also send the key in an <code>X-Webhook-Token</code> header instead of the URL. Optional: <code>&amp;source=</code> a label for the Leads table, <code>&amp;site=</code> which of your sites the lead belongs to, and <code>&amp;map_website=Your field name</code> (also map_email, map_name, map_phone, map_company, map_message) if a field isn't picked up. The reply is 202 with what was read, or 422 listing the fields it saw when no email was found.</p></details></div>
-<div class="card tw"><div class=row style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">{len(rows)} lead{'s' if len(rows) != 1 else ''}</h2>{'<a class=btn href="/leads.csv">Download CSV</a>' if rows else ''}</div>
-{('<table><thead><tr><th>Date / source</th><th>Contact</th><th>Website</th><th>Score</th><th>Top problems</th><th>CRM</th></tr></thead><tbody>' + tr + '</tbody></table>') if rows else '<p class=hint>No leads yet.</p>'}</div>'''
-    return page("Leads", body, "/leads")
-
-
 APPBAR = '''<nav class="bb-nav"><a href="/">All sites</a><a href="/site/__H__/settings">Settings</a><a href="/site/__H__/accounts">Link accounts</a><a href="/site/__H__/pr">PR list</a><a href="/leads">Leads</a>
 <form method=post action="/site/__H__/scan"><button class="bb-scan">Scan again</button></form></nav>'''
 
@@ -710,6 +672,12 @@ class H(BaseHTTPRequestHandler):
             site = re.sub(r"[^\w.-]", "", (q.get("site") or [""])[0])
             return self.send(seo_leads.WIDGET_JS.replace("__SITE__", site), "application/javascript; charset=utf-8",
                              headers={"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"})
+        m = re.match(r"^/p/([\w-]+)$", path)
+        if m:  # public draft-site link from an intro email (no sign-in; only pages with a share token)
+            r = local_app.public_page(m.group(1))
+            if r:
+                return self.send(r[0], "text/html; charset=utf-8", headers={**r[1], "X-Robots-Tag": "noindex"})
+            return self.send("Not found", "text/plain", 404)
         if path == "/login":
             return self.send(page("Sign in", f'''<div style="text-align:center;margin:40px 0 22px"><div style='display:inline-block'>{brand.logo(56)}</div><h1 style="margin:14px 0 4px">{e(brand.NAME)}</h1><p class=sub>{e(brand.TAGLINE)}</p></div><form method=post class=card style="max-width:420px;margin:0 auto"><label for=p>Password</label>
               <input id=p type=password name=password autofocus required><div class=row><button class=primary>Sign in</button></div></form>''', authed=False))
@@ -721,9 +689,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(home_html())
         if path == "/connections":
             return self.send(connections_html())
-        if path == "/leads":
-            return self.send(leads_html())
-        if path.startswith("/local") or path.startswith("/api/local-job/"):
+        if path in ("/leads", "/leads/capture"):
+            return leads_app.get(self, path, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+        if path.startswith(("/local", "/api/local-job/", "/leads/finder")):
             if local_app.get(self, path, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)) is not False:
                 return
         if path == "/leads.csv":
@@ -852,12 +820,15 @@ class H(BaseHTTPRequestHandler):
                     return self.send(home_html('<div class="flash err">Enter a website address like https://www.yoursite.com</div>'))
                 host = new_site(url)
                 return self.redirect(f"/job/{enqueue(host)}")
-            if path.startswith("/local/"):
+            if path.startswith(("/local/", "/leads/finder")):
                 if local_app.post(self, path, f) is not False:
                     return
             if path == "/leads/rotate":
                 webhook_token(rotate=True)
-                return self.redirect("/leads")
+                return self.redirect("/leads/capture")
+            if path.startswith("/leads/"):
+                if leads_app.post(self, path, f) is not False:
+                    return
             if path == "/connections":
                 try:
                     save_connections(f)
@@ -897,6 +868,7 @@ def main():
         sys.exit("Set APP_PASSWORD before running the app on a public address.")
     apply_secrets()
     local_app.init(sys.modules[__name__])
+    leads_app.init(sys.modules[__name__])
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=scheduler, daemon=True).start()
     srv = ThreadingHTTPServer((a.host, a.port), H)
