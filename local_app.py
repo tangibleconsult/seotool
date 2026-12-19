@@ -1,6 +1,7 @@
 """
 Local tab of the web app: rank heatmap for your own business + finder for nearby businesses with no website.
-Pages: /local (heatmap), /local/finder (no-website finder), /local/pages/<file> (generated home pages, sandboxed).
+Pages: /local (heatmap), /local/finder (no-website finder), /local/pages/<file> (generated home pages, sandboxed),
+/local/preview/<file> (in-app viewer: the page in a frame under a bar with Back to finder).
 """
 
 from __future__ import annotations
@@ -259,7 +260,7 @@ def finder_html(flash="", job=""):
         for r in rows:
             rid = e(r["id"])
             pg = r.get("page")
-            act = (f'<a class=btn href="/local/pages/{e(pg)}" target=_blank rel=noopener>Open page</a> <a class=btn href="/local/pages/{e(pg)}?dl=1">Download</a> '
+            act = (f'<a class=btn href="/local/preview/{e(pg)}">Open page</a> <a class=btn href="/local/pages/{e(pg)}?dl=1">Download</a> '
                    f'<form method=post action="/local/page"><input type=hidden name=id value="{rid}"><button title="Write it again">Redo</button></form>') if pg else \
                   f'<form method=post action="/local/page"><input type=hidden name=id value="{rid}"><button class=primary>Make home page</button></form>'
             crm = (f'<span class="pill good">In Zoho</span>' if r.get("crm_id") else
@@ -361,11 +362,30 @@ def serve_page(name, download):
     fp = os.path.join(pages_dir(), name)
     if not os.path.isfile(fp):
         return None
-    h = {"Content-Security-Policy": "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'",
-         "X-Content-Type-Options": "nosniff"}
+    h = {"Content-Security-Policy": "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+                                    "form-action 'none'; frame-ancestors 'self'",
+         "X-Frame-Options": "SAMEORIGIN", "X-Content-Type-Options": "nosniff"}
     if download:
         h["Content-Disposition"] = f'attachment; filename="{name}"'
     return open(fp, "rb").read(), h
+
+
+def preview_html(name):
+    """The generated page inside the app: a bar with Back to finder, Download and Open in new tab, the page framed below."""
+    if not re.fullmatch(r"[a-z0-9-]+\.html", name) or not os.path.isfile(os.path.join(pages_dir(), name)):
+        return None
+    row = next((r for r in load_store()["rows"].values() if r.get("page") == name), {})
+    title = row.get("name") or name
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview: {e(title)}</title><style>*{{box-sizing:border-box}}html,body{{margin:0;height:100%}}body{{display:flex;flex-direction:column;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f7f9;color:#14171c}}
+.bar{{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:#fff;border-bottom:1px solid #e1e4e8}}.bar b{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.bar a{{display:inline-flex;align-items:center;min-height:36px;padding:6px 14px;border-radius:99px;border:1px solid #d0d5db;color:#14171c;text-decoration:none;font-weight:600;background:#fff}}
+.bar a.back{{background:#1f6feb;border-color:#1f6feb;color:#fff}}.bar a:focus-visible{{outline:3px solid #1f6feb;outline-offset:2px}}.bar small{{color:#5b6573}}
+iframe{{flex:1;width:100%;border:0;background:#fff}}</style></head><body>
+<div class=bar><a class=back href="/local/finder">&larr; Back to finder</a><b>{e(title)} <small>draft home page{(" · " + e(row["page_how"])) if row.get("page_how") else ""}</small></b>
+<a href="/local/pages/{e(name)}?dl=1">Download</a><a href="/local/pages/{e(name)}" target=_blank rel=noopener>Open in new tab</a></div>
+<iframe src="/local/pages/{e(name)}" title="Draft home page for {e(title)}" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+</body></html>'''
 
 
 # ------------------------------------------------------------------------------------------------
@@ -381,6 +401,11 @@ def get(handler, path, q):
     m = re.match(r"^/api/local-job/([0-9a-f]+)$", path)
     if m:
         return handler.send(json.dumps(job_json(m.group(1))), "application/json")
+    m = re.match(r"^/local/preview/([\w.-]+)$", path)
+    if m:
+        doc = preview_html(m.group(1))
+        if doc:
+            return handler.send(doc)
     m = re.match(r"^/local/pages/([\w.-]+)$", path)
     if m:
         r = serve_page(m.group(1), (q.get("dl") or [""])[0] == "1")
