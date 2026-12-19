@@ -192,9 +192,10 @@ def _ai_ideas(brand, industry, services, area, log):
     try:
         import anthropic
         client = anthropic.Anthropic()
-        resp = client.messages.create(
-            model="claude-haiku-5-5", max_tokens=4000,
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": {
+        import seo_ai
+        resp = client.beta.messages.create(
+            model=seo_ai.WRITING_MODEL, max_tokens=8000, betas=[seo_ai.FALLBACK_BETA], fallbacks="default",
+            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": {
                 "type": "object", "additionalProperties": False, "required": ["ideas"],
                 "properties": {"ideas": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["idea", "why"],
                                                                      "properties": {"idea": {"type": "string"}, "why": {"type": "string"}}}}}}}},

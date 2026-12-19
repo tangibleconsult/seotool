@@ -16,11 +16,14 @@ import urllib.parse
 
 import seo_audit
 
-LEAD_COLS = ["date", "source", "source_site", "name", "email", "phone", "company", "website", "score", "seo", "aio", "top_issues", "message", "crm"]
+LEAD_COLS = ["id", "date", "source", "tags", "status", "source_site", "name", "first_name", "last_name", "email", "phone", "company",
+             "website", "address", "score", "seo", "aio", "top_issues", "message", "notes", "page_url", "crm", "crm_id", "webhook"]
+STATUSES = ["New", "Contacted", "Talking", "Ready for CRM", "In CRM", "Not interested"]
 FREE_MAIL = {"gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com", "msn.com", "aol.com", "icloud.com", "me.com",
              "mac.com", "proton.me", "protonmail.com", "gmx.com", "mail.com", "zoho.com", "zohomail.com", "yandex.com", "comcast.net", "att.net",
              "verizon.net", "sbcglobal.net", "optonline.net", "cox.net", "charter.net"}
 _RATE, _RLOCK = {}, threading.Lock()
+_FLOCK = threading.Lock()  # leads.csv is rewritten in place when a lead is edited
 
 
 def rate_ok(ip, per_ip=5, total=60, window=3600):
@@ -86,51 +89,199 @@ def quick_audit(url, timeout=60):
     return None, box.get("err") or "The scan took too long."
 
 
+def _path(data_dir):
+    return os.path.join(data_dir, "leads.csv")
+
+
+def _safe(v):
+    """Stop spreadsheet formula injection from form input."""
+    return "'" + v if isinstance(v, str) and v and v[0] in "=+-@\t\r" else v
+
+
+def _new_id():
+    import secrets
+    return secrets.token_hex(5)
+
+
+def split_name(name):
+    parts = (name or "").split()
+    if not parts:
+        return "", ""
+    if len(parts) == 1:
+        return "", parts[0]
+    return " ".join(parts[:-1]), parts[-1]
+
+
+def _read(data_dir):
+    p = _path(data_dir)
+    if not os.path.exists(p):
+        return []
+    with open(p, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    return rows
+
+
+def _write(data_dir, rows):
+    p = _path(data_dir)
+    tmp = p + ".tmp"
+    with open(tmp, "w", newline="", encoding="utf-8") as g:
+        w = csv.DictWriter(g, fieldnames=LEAD_COLS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows({k: _safe(r.get(k, "")) for k in LEAD_COLS} for r in rows)
+    os.replace(tmp, p)
+
+
+def _upgrade(rows):
+    """Older files: give every lead an id, a status and split names."""
+    changed = False
+    for r in rows:
+        if not r.get("id"):
+            r["id"] = _new_id()
+            changed = True
+        if not r.get("status"):
+            r["status"] = "In CRM" if (r.get("crm") or "").startswith("Zoho: SUCCESS") else "New"
+            changed = True
+        if r.get("name") and not (r.get("first_name") or r.get("last_name")):
+            r["first_name"], r["last_name"] = split_name(r["name"])
+            changed = True
+        if not r.get("tags"):
+            r["tags"] = "No website" if r.get("source") == "No-website finder" else "Website form" if r.get("source") in ("Website form", "", None) else r.get("source", "")
+            changed = True
+    return changed
+
+
 def save_lead(data_dir, row):
-    path = os.path.join(data_dir, "leads.csv")
-    new = not os.path.exists(path)
-    if not new:  # older file without the newer columns: rewrite it once with the current header
-        with open(path, newline="", encoding="utf-8") as f:
-            r = csv.DictReader(f)
-            if r.fieldnames != LEAD_COLS:
-                old = list(r)
-                with open(path, "w", newline="", encoding="utf-8") as g:
-                    w = csv.DictWriter(g, fieldnames=LEAD_COLS, extrasaction="ignore")
-                    w.writeheader()
-                    w.writerows(old)
-    with open(path, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=LEAD_COLS, extrasaction="ignore")
-        if new:
-            w.writeheader()
-        # stop spreadsheet formula injection from form input
-        w.writerow({k: ("'" + v if isinstance(v, str) and v and v[0] in "=+-@\t\r" else v) for k, v in row.items()})
+    """Adds a lead and returns it (with its new id)."""
+    row = {**row}
+    row.setdefault("id", _new_id())
+    row.setdefault("status", "New")
+    if row.get("name") and not (row.get("first_name") or row.get("last_name")):
+        row["first_name"], row["last_name"] = split_name(row["name"])
+    with _FLOCK:
+        rows = _read(data_dir)
+        _upgrade(rows)
+        rows.append(row)
+        _write(data_dir, rows)
+    return row
 
 
 def load_leads(data_dir):
-    path = os.path.join(data_dir, "leads.csv")
-    if not os.path.exists(path):
-        return []
-    with open(path, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))[::-1]
+    """Newest first."""
+    with _FLOCK:
+        rows = _read(data_dir)
+        if rows and (_upgrade(rows) or list(rows[0].keys()) != LEAD_COLS):
+            _write(data_dir, rows)
+    return rows[::-1]
+
+
+def get_lead(data_dir, lead_id):
+    return next((r for r in load_leads(data_dir) if r.get("id") == lead_id), None)
+
+
+def update_lead(data_dir, lead_id, changes):
+    with _FLOCK:
+        rows = _read(data_dir)
+        _upgrade(rows)
+        hit = None
+        for r in rows:
+            if r.get("id") == lead_id:
+                r.update({k: ("" if v is None else str(v)) for k, v in changes.items() if k in LEAD_COLS and k != "id"})
+                if "first_name" in changes or "last_name" in changes:
+                    r["name"] = " ".join(x for x in (r.get("first_name"), r.get("last_name")) if x)
+                hit = r
+        if hit:
+            _write(data_dir, rows)
+    return hit
+
+
+def delete_lead(data_dir, lead_id):
+    with _FLOCK:
+        rows = _read(data_dir)
+        keep = [r for r in rows if r.get("id") != lead_id]
+        if len(keep) != len(rows):
+            _write(data_dir, keep)
+
+
+def add_note(data_dir, lead_id, text):
+    r = get_lead(data_dir, lead_id)
+    if r:
+        stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+        update_lead(data_dir, lead_id, {"notes": ((r.get("notes") or "") + f"\n[{stamp}] {text}").strip()})
+
+
+def crm_record(lead, lead_source):
+    """The Zoho CRM Leads record. Zoho requires Last_Name."""
+    first, last = (lead.get("first_name") or "").strip(), (lead.get("last_name") or "").strip()
+    if not last and not first:
+        first, last = split_name(lead.get("name"))
+    rec = {"First_Name": first, "Last_Name": last, "Email": lead.get("email"), "Phone": lead.get("phone"),
+           "Website": lead.get("website"), "Company": lead.get("company") or urllib.parse.urlsplit(lead.get("website") or "").netloc or None,
+           "Street": lead.get("address"), "Lead_Source": lead_source,
+           "Description": "\n".join(x for x in [
+               f"Free audit score {lead['score']}/100. Top issues: {lead.get('top_issues')}" if lead.get("score") else "",
+               f"Tags: {lead.get('tags')}" if lead.get("tags") else "",
+               f"Draft website: {lead.get('page_url')}" if lead.get("page_url") else "",
+               lead.get("message") or "", lead.get("notes") or ""] if x)}
+    return {k: v for k, v in rec.items() if v}
+
+
+def push_to_crm(lead, lead_source="", module="Leads"):
+    """Manual 'Add to CRM' from the Leads page. Raises with a readable message. Returns the Zoho record id."""
+    import seo_outreach
+    rec = crm_record(lead, lead_source or lead.get("source") or "Website")
+    if not rec.get("Last_Name"):
+        raise ValueError("Zoho CRM needs a last name. Add it first.")
+    if not os.environ.get("ZOHO_REFRESH_TOKEN"):
+        raise ValueError("Connect Zoho CRM on Connections first.")
+    tok, err = seo_outreach._zoho_token()
+    if not tok:
+        raise RuntimeError(err)
+    res = seo_outreach._zreq(tok, "POST", module, {"data": [rec]})
+    d = (res.get("data") or [{}])[0]
+    if d.get("code") not in ("SUCCESS", None):
+        raise RuntimeError(d.get("message") or d.get("code") or "Zoho didn't accept the lead")
+    return (d.get("details") or {}).get("id", "") or "added"
+
+
+def webhook_payload(lead):
+    keep = ("id", "date", "source", "tags", "status", "first_name", "last_name", "name", "email", "phone", "company", "website", "address",
+            "score", "top_issues", "message", "notes", "page_url")
+    return {k: lead.get(k, "") for k in keep}
+
+
+def send_webhook(lead, url=None, timeout=20):
+    """Outgoing webhook (Zoho Flow 'Webhook' trigger, Zapier, Make…). Returns the HTTP status. Raises on failure."""
+    import json as _json
+    import urllib.request
+    url = url or os.environ.get("LEAD_WEBHOOK_URL", "")
+    if not url.startswith("https://"):
+        raise ValueError("Add an https webhook address on Connections first.")
+    req = urllib.request.Request(url, data=_json.dumps(webhook_payload(lead)).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "seotool-leads/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status
+
+
+def auto_webhook(data_dir, lead):
+    """When turned on (Connections), every new lead also goes to the outgoing webhook."""
+    if os.environ.get("LEAD_WEBHOOK_AUTO") == "1" and os.environ.get("LEAD_WEBHOOK_URL", "").startswith("https://"):
+        try:
+            code = send_webhook(lead)
+            update_lead(data_dir, lead["id"], {"webhook": f"Sent automatically ({code})"})
+        except Exception as ex:
+            update_lead(data_dir, lead["id"], {"webhook": f"Automatic send failed: {str(ex)[:120]}"})
 
 
 def to_crm(cfg, lead, log=print):
+    """Automatic CRM push for widget and webhook leads, when turned on in a site's Settings."""
     z = cfg.get("zoho_crm") or {}
     if not z.get("leads", True) or not os.environ.get("ZOHO_REFRESH_TOKEN"):
         return ""
-    import seo_outreach
+    named = {**lead, "last_name": lead.get("last_name") or split_name(lead.get("name"))[1] or "Website visitor"}
     try:
-        tok, err = seo_outreach._zoho_token()
-        if not tok:
-            return f"CRM: {err}"
-        parts = (lead["name"] or "Website visitor").split()
-        rec = {"Last_Name": parts[-1], "Email": lead["email"], "Phone": lead["phone"], "Website": lead["website"],
-               "Company": urllib.parse.urlsplit(lead["website"]).netloc or lead["website"], "Lead_Source": z.get("widget_source", "Free SEO audit"),
-               "Description": f"Free audit score {lead['score']}/100. Top issues: {lead['top_issues']}"}
-        if len(parts) > 1:
-            rec["First_Name"] = parts[0]
-        res = seo_outreach._zreq(tok, "POST", z.get("widget_module", "Leads"), {"data": [rec]})
-        return "Zoho: " + ((res.get("data") or [{}])[0].get("code") or "sent")
+        cid = push_to_crm(named, z.get("widget_source", "Free SEO audit"), z.get("widget_module", "Leads"))
+        lead["crm_id"] = cid
+        return "Zoho: SUCCESS"
     except Exception as e:
         log(f"  Zoho lead failed: {e}")
         return "Zoho: failed"
@@ -216,8 +367,12 @@ def process_lead(data_dir, cfg, source_site, f, report_url="", source="Website f
             "phone": phone, "company": f.get("company", ""), "website": url or f.get("website", ""), "message": f.get("message", ""),
             "score": out["score"] if out else "", "seo": out["seo"] if out else "", "aio": out["aio"] if out else "",
             "top_issues": "; ".join(i["title"] for i in (out or {}).get("issues", [])[:4]) or (err or "")}
+    lead["tags"] = "Website form" if source == "Website form" else source
     lead["crm"] = to_crm(cfg or {}, lead)
-    save_lead(data_dir, lead)
+    if lead.get("crm_id"):
+        lead["status"] = "In CRM"
+    lead = save_lead(data_dir, lead)
+    auto_webhook(data_dir, lead)
     try:
         import seo_alerts
         seo_alerts.send_email(f"New lead ({source}): {name or email}",

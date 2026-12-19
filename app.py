@@ -35,6 +35,9 @@ import seo_audit  # noqa: E402
 import seo_extras  # noqa: E402
 import seo_leads  # noqa: E402
 import local_app  # noqa: E402
+import leads_app  # noqa: E402
+import research_app  # noqa: E402
+import clients  # noqa: E402
 import brand  # noqa: E402
 
 DATA = os.path.abspath(os.environ.get("DATA_DIR") or os.path.join(TOOL_DIR, "data"))
@@ -51,8 +54,12 @@ KEYS = [
     ("DATAFORSEO_PASSWORD", "DataForSEO password", ""),
     ("GOOGLE_PLACES_API_KEY", "Google Places API key", "Free local rank heatmap and the no-website business finder (Places API (New))"),
     ("PAGESPEED_API_KEY", "Google PageSpeed Insights key", "Optional; raises the free daily limit"),
+    ("SPAMHAUS_DQS_KEY", "Spamhaus DQS key", "Optional, free: lets the Domain health tab check Spamhaus blacklists from cloud servers"),
     ("BING_WEBMASTER_API_KEY", "Bing Webmaster API key", "Bing positions"),
-    ("ZOHO_CLIENT_ID", "Zoho client ID", "PR outlets to Zoho CRM"),
+    ("GBP_CLIENT_ID", "Google Business Profile OAuth client ID", "Insights, scheduled posts and review replies (see Local > Google profile for setup)"),
+    ("GBP_CLIENT_SECRET", "Google Business Profile OAuth client secret", ""),
+    ("GBP_REFRESH_TOKEN", "Google Business Profile refresh token", "From the OAuth Playground, scope business.manage"),
+    ("ZOHO_CLIENT_ID", "Zoho client ID", "Leads and PR outlets to Zoho CRM"),
     ("ZOHO_CLIENT_SECRET", "Zoho client secret", ""),
     ("ZOHO_REFRESH_TOKEN", "Zoho refresh token", ""),
     ("ZOHO_ACCOUNTS_URL", "Zoho accounts URL", "Only if your Zoho is not .com, e.g. https://accounts.zoho.eu"),
@@ -63,9 +70,11 @@ KEYS = [
     ("SMTP_PASSWORD", "SMTP password", "Use an app-specific password (Zoho: Security > App passwords)"),
     ("ALERT_FROM", "Send alerts from", "Optional; defaults to the SMTP username"),
     ("ALERT_EMAIL", "Send alerts to", "One or more addresses, comma-separated"),
-    ("APP_URL", "This app's public address", "Used for links in alert emails, e.g. https://seo.yourcompany.com"),
+    ("APP_URL", "This app's public address", "Used for links in emails (alerts, draft-site links in intro emails), e.g. https://seo.yourcompany.com"),
+    ("LEAD_WEBHOOK_URL", "Outgoing lead webhook", "Optional: an https address (Zoho Flow Webhook trigger, Zapier, Make) that receives a lead when you press Send to webhook"),
+    ("LEAD_WEBHOOK_AUTO", "Send every new lead to that webhook automatically", "Type 1 to turn on, leave blank for off"),
 ]
-PLAIN_KEYS = {"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "ALERT_FROM", "ALERT_EMAIL", "APP_URL"}
+PLAIN_KEYS = {"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "ALERT_FROM", "ALERT_EMAIL", "APP_URL", "LEAD_WEBHOOK_URL", "LEAD_WEBHOOK_AUTO"}
 KEY_NAMES = {k for k, _, _ in KEYS}
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -241,6 +250,13 @@ def scheduler():
                 if last and (now - last) < dt.timedelta(days=6):
                     continue
                 enqueue(host, "weekly")
+            for host in list_sites():  # Google posts that are due, and the daily review check
+                try:
+                    apply_secrets()
+                    import local_gbp_app
+                    local_gbp_app.daily(host)
+                except Exception:
+                    traceback.print_exc()
         except Exception:
             traceback.print_exc()
         time.sleep(300)
@@ -261,6 +277,54 @@ def _app_secret():
 def _token():
     pw = os.environ.get("APP_PASSWORD", "")
     return hmac.new(_app_secret().encode(), ("v1:" + pw).encode(), hashlib.sha256).hexdigest()
+
+
+def login_html(err=""):
+    has_clients = bool(clients.load(DATA))
+    return page("Sign in", f'''<div style="text-align:center;margin:40px 0 22px"><div style='display:inline-block'>{brand.logo(56)}</div><h1 style="margin:14px 0 4px">{e(brand.NAME)}</h1><p class=sub>{e(brand.TAGLINE)}</p></div>
+{f'<div class="flash err" style="max-width:420px;margin:0 auto 14px">{e(err)}</div>' if err else ""}
+<form method=post action="/login" class=card style="max-width:420px;margin:0 auto">{'<label for=u>Username <small>clients only; leave blank if this is your app</small></label><input id=u type=text name=username autocomplete=username autocapitalize=none>' if has_clients else ""}
+<label for=p>Password</label><input id=p type=password name=password autocomplete=current-password {"" if has_clients else "autofocus"} required><div class=row><button class=primary>Sign in</button></div></form>''', authed=False)
+
+
+# ------------------------------------------------------------------------------------------------
+# client logins (owner manages them under Settings > Client logins; clients see only their sites' reports)
+# ------------------------------------------------------------------------------------------------
+def clients_html(flash="", new_pw=None):
+    users = clients.load(DATA)
+    sites = list_sites()
+    note = "" if os.environ.get("APP_PASSWORD") else '<div class="flash err">Client logins only work when the app has a password (APP_PASSWORD), which every hosted install needs anyway. On your own computer the app is open to anyone who can reach it.</div>'
+    pw = (f'<div class=flash>Password for <b>{e(new_pw[0])}</b>: <code style="font-size:16px">{e(new_pw[1])}</code><br><small>Copy it now and send it to them; it will not be shown again.</small></div>' if new_pw else "")
+    rows = []
+    for u, r in sorted(users.items()):
+        boxes = "".join(f'<label style="font-weight:400;margin:2px 0"><input type=checkbox name=sites value="{e(h)}" {"checked" if h in r.get("sites", []) else ""}> {e(h)}</label>' for h in sites)
+        rows.append(f'''<details class=card><summary><b>{e(r.get("name") or u)}</b> <span class=hint>{e(u)} · {len(r.get("sites", []))} site{"s" if len(r.get("sites", [])) != 1 else ""}{" · last signed in " + e(r["last_login"].replace("T", " ")) if r.get("last_login") else " · not signed in yet"}</span></summary>
+<form method=post action="/clients" class=two><input type=hidden name=username value="{e(u)}"><div><label>Name</label><input type=text name=name value="{e(r.get("name"))}"></div>
+<div><label>Sites they can see</label>{boxes or '<span class=hint>Add a site first.</span>'}</div>
+<div class=row style="grid-column:1/-1"><button class=primary>Save</button><button name=reset value=1>New password</button>
+<button formaction="/clients/delete" onclick="return confirm('Remove this client login?')">Remove</button></div></form></details>''')
+    boxes = "".join(f'<label style="font-weight:400;margin:2px 0"><input type=checkbox name=sites value="{e(h)}"> {e(h)}</label>' for h in sites)
+    body = f'''{flash}<h1>Settings</h1>{settings_nav("/clients")}<p class=sub>Give clients their own sign-in. They see only the reports of the sites you tick, read-only: no settings, keys, leads or other clients.</p>{note}{pw}
+{"".join(rows) or '<div class=card><p class=hint>No client logins yet.</p></div>'}
+<form method=post action="/clients" class=card><h2>Add a client</h2><div class=two><div><label>Username</label><input type=text name=username required placeholder="acme" autocapitalize=none></div>
+<div><label>Name <small>shown to them</small></label><input type=text name=name placeholder="Acme Plumbing"></div>
+<div><label>Password <small>blank creates a strong one</small></label><input type=text name=password autocomplete=new-password></div>
+<div><label>Sites they can see</label>{boxes or '<span class=hint>Add a site first.</span>'}</div></div>
+<div class=row><button class=primary>Add client</button></div></form>'''
+    return page("Client logins", body, "/clients")
+
+
+def client_home_html(u):
+    cards = []
+    for host in [h for h in u.get("sites", []) if h in list_sites()]:
+        h = history(host)
+        last = h[-1] if h else None
+        nums = (f'<div class=nums><div><b>{last["overall"]}</b>Overall</div><div><b>{last["seo"]}</b>SEO</div><div><b>{last["aio"]}</b>AI search</div></div>'
+                f'<div class=hint>Last scan {e(last["date"].replace("T", " "))}</div>' if last else '<p class=hint>Not scanned yet.</p>')
+        link = f'<a class="btn primary" href="/site/{e(host)}/report">Open report</a>' if last else ""
+        cards.append(f'<div class="card site"><h2>{e(host)}</h2>{nums}<div class=row>{link}</div></div>')
+    body = f'<h1>Your sites</h1><p class=sub>Reports are updated every week.</p><div class=grid>{"".join(cards) or "<div class=card>No sites have been shared with you yet.</div>"}</div>'
+    return page("Your sites", body, "/", client=u)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -295,18 +359,40 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 """
 
 
-def page(title, body, active="", authed=True):
+def page(title, body, active="", authed=True, client=None):
     nav = ""
-    if authed:
-        links = [("/", "Sites"), ("/local", "Local"), ("/leads", "Leads"), ("/connections", "Connections")]
+    if client:
+        nav = (f"<nav class=app><a class=wm href='/'>{brand.wordmark(28)}</a><a href='/' class=on>Your sites</a>"
+               f"<span class=hint>{e(client.get('name') or client.get('username'))}</span><a href='/logout'>Sign out</a></nav>")
+    elif authed:
+        links = [("/", "Sites"), ("/local", "Local"), ("/leads", "Leads"), ("/connections", "Settings")]
+        on = "/connections" if active in ("/connections", "/clients") else active
         nav = f"<nav class=app><a class=wm href='/'>{brand.wordmark(28)}</a>" + "".join(
-            f'<a href="{u}" class="{"on" if active == u else ""}">{t}</a>' for u, t in links) + \
+            f'<a href="{u}" class="{"on" if on == u else ""}">{t}</a>' for u, t in links) + \
               ('<a href="/logout">Sign out</a>' if os.environ.get("APP_PASSWORD") else "") + "</nav>"
     return (f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>{html.escape(title)} · {html.escape(brand.NAME)}</title><link rel=icon href=\"{brand.FAVICON}\"><style>{CSS}</style></head><body>{nav}<main>{body}</main></body></html>")
 
 
 e = lambda s: html.escape(str(s if s is not None else ""), quote=True)
+
+SUBNAV_CSS = """<style>.subnav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.subnav a{padding:6px 14px;border-radius:99px;border:1px solid var(--line);font-weight:600;color:var(--ink)}
+.subnav a.on{background:var(--primary);color:var(--on-primary);border-color:transparent}.subnav a:hover{text-decoration:none}</style>"""
+SITE_PAGES = [("report", "Report"), ("competitors", "Competitors"), ("content", "Content briefs"), ("settings", "Settings"),
+              ("accounts", "Link accounts"), ("pr", "PR list")]
+
+
+def site_nav(host, on):
+    """The same row of links on every page of a site, so you can move between them without going back to Sites."""
+    has_report = os.path.exists(os.path.join(report_host_dir(host), "latest.html"))
+    return SUBNAV_CSS + '<div class=subnav>' + "".join(
+        f'<a href="/site/{e(host)}/{k}" class="{"on" if k == on else ""}">{t}</a>' for k, t in SITE_PAGES if k != "report" or has_report) + \
+        f'<a href="/local?site={e(host)}">Local</a></div>'
+
+
+def settings_nav(on):
+    return SUBNAV_CSS + '<div class=subnav>' + "".join(f'<a href="{u}" class="{"on" if u == on else ""}">{t}</a>' for u, t in
+                                                      (("/connections", "Connections"), ("/clients", "Client logins"))) + "</div>"
 
 
 def score_pill(v):
@@ -337,10 +423,16 @@ def home_html(flash=""):
         cards.append(f'''<div class="card site"><h2>{e(host)}</h2><div class=hint>{when} {status}</div>{nums}
           <div class=row>{f'<a class="btn primary" href="/site/{e(host)}/report">Open report</a>' if last else ''}
           <form method=post action="/site/{e(host)}/scan" style="margin:0"><button>Scan now</button></form>
-          <a class=btn href="/site/{e(host)}/settings">Settings</a><a class=btn href="/site/{e(host)}/accounts">Link accounts</a><a class=btn href="/site/{e(host)}/pr">PR list</a></div></div>''')
-    return page("Sites", f'''{flash}<h1>Scan a website</h1><p class=sub>Enter an address and press Scan. The tool finds every page on its own (sitemap plus links), checks SEO, AI-search readiness, tags, local, trust, speed and backlinks, and writes the fixes. Every site you add is re-scanned automatically each week.</p>
+          <a class=btn href="/site/{e(host)}/settings">Settings</a></div>
+          <div class=hint style="margin-top:10px"><a href="/site/{e(host)}/competitors">Competitors</a> · <a href="/site/{e(host)}/content">Content briefs</a> · <a href="/local?site={e(host)}">Local</a> · <a href="/site/{e(host)}/accounts">Link accounts</a> · <a href="/site/{e(host)}/pr">PR list</a></div></div>''')
+    steps = "" if cards else ('''<div class=card><h2>How it works</h2><ol class=hint style="margin:0;padding-left:20px">
+<li><b>Scan</b> your site: every page is checked for SEO and AI-search problems, with the fix for each.</li>
+<li><b>Fill in Settings</b>: services, location and keywords drive keyword research, rank tracking and the Local tools.</li>
+<li><b>Work the report</b> from the top: the Fix list is sorted by impact.</li>
+<li><b>Connect</b> Search Console, Google Business Profile and the others on Settings when you want real rankings and more.</li></ol></div>''')
+    return page("Sites", f'''{flash}<h1>{"Your sites" if cards else "Scan a website"}</h1><p class=sub>Enter an address and press Scan. The tool finds every page on its own, checks SEO, AI-search readiness, local, trust, speed and links, and writes the fixes. Every site you add is scanned again automatically each week.</p>
       <form class="card scan" method=post action="/scan"><input type=url name=url placeholder="https://www.yoursite.com" required aria-label="Website address"><button class=primary>Scan</button></form>
-      {('<h2 style="margin-top:26px">Your sites</h2><div class=grid>' + "".join(cards) + "</div>") if cards else ""}''', "/")
+      {steps}{('<div class=grid>' + "".join(cards) + "</div>") if cards else ""}''', "/")
 
 
 def job_html(j):
@@ -380,12 +472,22 @@ def settings_html(host, flash=""):
     z = c.get("zoho_crm") or {}
     av = c.get("ai_visibility") or {}
     al = c.get("alerts") or {}
+    dh = c.get("domain_health") or {}
     hours = "\n".join(f"{', '.join(h.get('days', []))}: {h.get('opens')}-{h.get('closes')}" for h in b.get("hours") or [])
     clean = lambda v: "" if isinstance(v, str) and v.startswith("e.g.") else v
     cl = lambda lst: [x for x in (lst or []) if not str(x).startswith("e.g.")]
     sel = lambda opts, cur: "".join(f"<option{' selected' if o == cur else ''}>{o}</option>" for o in opts)
-    body = f'''{flash}<p><a href="/">← Sites</a></p><h1>Settings · {e(host)}</h1><p class=sub>These drive keyword research, rank tracking, local checks and the weekly scan.</p>
+    body = f'''{flash}<h1>Settings · {e(host)}</h1><p class=sub>These drive keyword research, rank tracking, local checks and the weekly scan. Start with Business and keywords; everything else is optional.</p>
+{site_nav(host, "settings")}
 <form method=post>
+<div class=card id=business><h2>Business and keywords</h2><div class=two>
+<div><label>Industry</label><input type=text name=industry value="{e(clean(c.get('industry')))}" placeholder="business consulting"></div>
+<div><label>Main location</label><input type=text name=location value="{e(clean(c.get('location')))}" placeholder="Denver, CO (or nationwide)"></div>
+<div><label>Services <small>one per line</small></label><textarea name=services>{e(_lines(cl(c.get('services'))))}</textarea></div>
+<div><label>Keywords to track weekly <small>one per line, up to 50</small></label><textarea name=tracked_keywords>{e(_lines(cl(c.get('tracked_keywords'))))}</textarea></div>
+<div><label>Competitor websites <small>one per line</small></label><textarea name=competitors>{e(_lines(cl(c.get('competitors'))))}</textarea></div>
+<div><label>Extra seed keywords <small>optional</small></label><textarea name=seed_keywords>{e(_lines(c.get('seed_keywords')))}</textarea></div>
+</div></div>
 <div class=card><h2>Scan</h2><div class=two>
 <div><label>Website address</label><input type=url name=site value="{e(c.get('site'))}" required></div>
 <div><label>Max pages per scan</label><input type=number name=max_pages min=1 max=20000 value="{e(c.get('max_pages', 1000))}"></div>
@@ -394,16 +496,10 @@ def settings_html(host, flash=""):
 <div><label>Hour (server time, 0-23)</label><input type=number name=hour min=0 max=23 value="{e(sch.get('hour', 7))}"></div>
 <div><label><input type=checkbox name=ai value=1 {'checked' if c.get('ai') else ''}> Use Claude for fixes, ideas and trends</label><small>Needs the Anthropic key on Connections</small></div>
 <div><label>Speed-test this many top pages</label><input type=number name=pagespeed_pages min=0 max=50 value="{e(c.get('pagespeed_pages', 5))}"></div>
+<div><label>Run JavaScript like a browser</label><select name=render_js>{"".join(f'<option value={v}{" selected" if (c.get("render_js") or "auto") == v else ""}>{t}</option>' for v, t in (("auto", "Automatic (only for JavaScript-built sites)"), ("on", "Always"), ("off", "Never")))}</select>
+<small>For sites built with React, Vue, Wix-style builders and similar. Needs the browser add-on (see README); slower.</small></div>
 </div></div>
-<div class=card><h2>Business and keywords</h2><div class=two>
-<div><label>Industry</label><input type=text name=industry value="{e(clean(c.get('industry')))}" placeholder="business consulting"></div>
-<div><label>Main location</label><input type=text name=location value="{e(clean(c.get('location')))}" placeholder="Denver, CO (or nationwide)"></div>
-<div><label>Services <small>one per line</small></label><textarea name=services>{e(_lines(cl(c.get('services'))))}</textarea></div>
-<div><label>Keywords to track weekly <small>one per line, up to 50</small></label><textarea name=tracked_keywords>{e(_lines(cl(c.get('tracked_keywords'))))}</textarea></div>
-<div><label>Competitor websites <small>one per line</small></label><textarea name=competitors>{e(_lines(cl(c.get('competitors'))))}</textarea></div>
-<div><label>Extra seed keywords <small>optional</small></label><textarea name=seed_keywords>{e(_lines(c.get('seed_keywords')))}</textarea></div>
-</div></div>
-<div class=card><h2>Local business details</h2><p class=hint>Used for the Local tab: NAP consistency, LocalBusiness schema, city pages.</p><div class=two>
+<div class=card id=local><h2>Local business details</h2><p class=hint>Used for the Local tab: NAP consistency, LocalBusiness schema, city pages.</p><div class=two>
 <div><label>Business name</label><input type=text name=b_name value="{e(b.get('name'))}"></div>
 <div><label>Main phone</label><input type=text name=b_phone value="{e(b.get('phone'))}"></div>
 <div><label>Street</label><input type=text name=a_street value="{e(a.get('street'))}"></div>
@@ -432,10 +528,15 @@ def settings_html(host, flash=""):
 <label style="font-weight:400"><input type=checkbox name=ai_overview value=1 {"checked" if av.get("ai_overview", True) else ""}> Google AI Overviews (adds $0.002 per tracked keyword)</label>
 <label style="font-weight:400"><input type=checkbox name=ai_vis_off value=1 {"checked" if av.get("enabled") is False else ""}> Turn AI answer tracking off</label></div>
 </div></div>
+<div class=card><h2>Domain health</h2><p class=hint>Checks SPF, DKIM and DMARC email records, spam blacklists, and when the domain and SSL certificate expire.</p><div class=two>
+<div><label>Email domain <small>blank uses the website's domain</small></label><input type=text name=dh_domain value="{e(dh.get('domain'))}" placeholder="yourcompany.com"></div>
+<div><label>DKIM selectors <small>optional, one per line</small></label><textarea name=dkim_selectors>{e(_lines(dh.get('dkim_selectors')))}</textarea><small>Common ones (google, selector1, zmail…) are checked anyway. Find yours as s= in the DKIM-Signature header of an email you sent.</small></div>
+<div><label><input type=checkbox name=dh_off value=1 {"checked" if dh.get("enabled") is False else ""}> Turn domain health checks off</label></div>
+</div></div>
 <div class=card><h2>Email alerts</h2><p class=hint>Sent after each scan when something gets worse. Set the email server on Connections. Each alert is sent once.</p><div class=two>
 <div><label>Alert when a keyword drops at least this many places</label><input type=number min=1 max=50 name=rank_drop value="{e(al.get('rank_drop', 3))}"></div>
 <div><label>Alert when AI visibility drops this many points</label><input type=number min=1 max=100 name=ai_drop value="{e(al.get('ai_drop', 15))}"></div>
-</div><small>Always alerts on: new critical errors, falling out of the top 10, lost backlinks, and the site not loading.</small></div>
+</div><small>Always alerts on: new critical errors, falling out of the top 10, lost backlinks, blacklist listings, domain or SSL expiry, and the site not loading.</small></div>
 <div class=card><h2>Search Console and Zoho</h2><div class=two>
 <div><label>Search Console property</label><input type=text name=gsc_property value="{e(gsc.get('property'))}" placeholder="sc-domain:yoursite.com"><small>Add the service account's email as a user in Search Console.</small></div>
 <div><label><input type=checkbox name=zoho value=1 {'checked' if z.get('sync') else ''}> Sync PR outlets to Zoho CRM</label><small>Module</small><input type=text name=zoho_module value="{e(z.get('module', 'Leads'))}"></div>
@@ -466,6 +567,7 @@ def save_settings(host, f):
     c["schedule"] = {"weekly": g("weekly") == "1", "day": g("day", "Monday"), "hour": int(g("hour") or 7)}
     c["ai"] = g("ai") == "1"
     c["pagespeed_pages"] = int(g("pagespeed_pages") or 0)
+    c["render_js"] = g("render_js") if g("render_js") in ("auto", "on", "off") else "auto"
     for k in ("industry", "location"):
         c[k] = g(k)
     for k in ("services", "tracked_keywords", "competitors", "seed_keywords"):
@@ -487,6 +589,8 @@ def save_settings(host, f):
              grid_miles=num("grid_miles") or 1.0, grid_engine=g("grid_engine") or "auto", place_id=g("place_id"))
     c["ai_visibility"] = {**(c.get("ai_visibility") or {}), "prompts": ls("ai_prompts")[:25], "engines": f.get("ai_engines", []),
                           "ai_overview": g("ai_overview") == "1", "enabled": g("ai_vis_off") != "1"}
+    c["domain_health"] = {**(c.get("domain_health") or {}), "enabled": g("dh_off") != "1",
+                          "domain": re.sub(r"^https?://|/.*$", "", g("dh_domain").lower()), "dkim_selectors": ls("dkim_selectors")[:20]}
     c["alerts"] = {"rank_drop": num("rank_drop", int) or 3, "ai_drop": num("ai_drop", int) or 15}
     save_cfg(host, c)
 
@@ -499,10 +603,10 @@ def connections_html(flash=""):
     on, off = '<span class="pill good">Connected</span>', '<span class=pill>Not set</span>'
     rows = "".join(f'<tr><td><b>{e(x["name"])}</b><div class=hint>{e(x["what"])}</div></td><td>{e(x["cost"])}</td>'
                    f'<td>{on if x["connected"] else off}</td><td class=hint>{e(x["setup"])}</td></tr>' for x in st)
-    fields = "".join(f'''<div><label for="{k}">{e(label)} {'<span class="pill good">saved</span>' if s.get(k) else ''}</label>
-      {'<textarea' if k == "GSC_CREDENTIALS_JSON" else '<input type=text value="' + e(s.get(k, "")) + '"' if k in PLAIN_KEYS else '<input type=password'} id="{k}" name="{k}" autocomplete="off" placeholder="{'Saved. Leave blank to keep it.' if s.get(k) else 'Paste here'}">{'</textarea>' if k == "GSC_CREDENTIALS_JSON" else ''}
+    fields = "".join(f'''<div id="{k}"><label for="{k}_in">{e(label)} {'<span class="pill good">saved</span>' if s.get(k) else ''}</label>
+      {'<textarea' if k == "GSC_CREDENTIALS_JSON" else '<input type=text value="' + e(s.get(k, "")) + '"' if k in PLAIN_KEYS else '<input type=password'} id="{k}_in" name="{k}" autocomplete="off" placeholder="{'Saved. Leave blank to keep it.' if s.get(k) else 'Paste here'}">{'</textarea>' if k == "GSC_CREDENTIALS_JSON" else ''}
       <small>{e(hint)}</small>{f'<label style="font-weight:400"><input type=checkbox name="clear_{k}" value=1> Remove saved value</label>' if s.get(k) else ''}</div>''' for k, label, hint in KEYS)
-    body = f'''{flash}<h1>Connections</h1><p class=sub>Every connection is optional. Keys are stored only on this server, are never shown again, and never appear in reports. Search Console's property is set per site in its Settings.</p>
+    body = f'''{flash}<h1>Settings</h1>{settings_nav("/connections")}<p class=sub>Every connection is optional. Keys are stored only on this server, are never shown again, and never appear in reports. Search Console's property is set per site in its Settings.</p>
       <div class="card tw"><table><thead><tr><th>Service</th><th>Cost</th><th>Status</th><th>How to get it</th></tr></thead><tbody>{rows}</tbody></table></div>
       <form method=post class=card><h2>Keys</h2><div class=two>{fields}</div><div class=row><button class=primary>Save keys</button></div></form>'''
     return page("Connections", body, "/connections")
@@ -574,7 +678,7 @@ def csv_html(host, kind, flash=""):
     title = "Link accounts" if kind == "accounts" else "PR outlets"
     intro = ("Every listing, directory and backlink site, with its login details. <b>Don't type passwords here</b>: keep them in a password manager (1Password, Bitwarden, Zoho Vault) and write the entry name under “Password saved in”. Paste the page where your link appears and every scan checks it's still there."
              if kind == "accounts" else "Free press-release sites, journalist-request services and local outlets. With Zoho CRM sync on (Settings), each outlet becomes a CRM record on the next scan.")
-    body = f'''{flash}<p><a href="/">← Sites</a></p><h1>{title} · {e(host)}</h1><p class=sub>{intro}</p>
+    body = f'''{flash}<h1>{title} · {e(host)}</h1><p class=sub>{intro}</p>{site_nav(host, kind)}
       <form method=post><input type=hidden name=n value="{len(rows)}"><div class="card tw"><table><thead><tr>{head}</tr></thead><tbody>{body_rows}</tbody></table></div>
       <div class=row><button class=primary>Save</button><span class=hint>Three blank rows at the bottom add new entries. Save to get more.</span></div></form>'''
     return page(title, body)
@@ -600,49 +704,10 @@ def save_csv(host, kind, f):
     os.replace(tmp, p)
 
 
-def leads_html():
-    rows = seo_leads.load_leads(DATA)
-    base = os.environ.get("APP_URL", "").rstrip("/") or "https://YOUR-APP-ADDRESS"
-    sites = list_sites()
-    snippet = (f'<div id="seo-audit-widget"></div>\n<script src="{base}/widget.js" data-site="{sites[0] if sites else "yoursite.com"}" '
-               f'data-title="Free SEO &amp; AI search audit" data-color="#23B729" data-text-color="#04140A" async></script>')
-    token = webhook_token()
-    hook = f"{base}/hooks/lead?token={token}" + (f"&site={sites[0]}" if sites else "")
-    gs = seo_leads.GOOGLE_APPS_SCRIPT.replace("__HOOK_URL__", hook)
-    tr = "".join(f"<tr><td>{e(r.get('date', '').replace('T', ' '))}<div class=hint>{e(r.get('source') or 'Website form')}</div></td><td><b>{e(r.get('name'))}</b><div class=hint>{e(r.get('email'))}<br>{e(r.get('phone'))}</div></td>"
-                 f"<td><a href=\"{e(r.get('website'))}\" target=_blank rel=noopener>{e(r.get('website'))}</a></td><td>{score_pill(int(r['score'])) if (r.get('score') or '').isdigit() else '—'}</td>"
-                 f"<td class=hint>{e(r.get('top_issues'))}</td><td class=hint>{e(r.get('crm'))}</td></tr>" for r in rows[:500])
-    body = f'''<h1>Leads</h1><p class=sub>People who ran the free audit on your website. New leads are also emailed to you (set the email server on Connections) and, if turned on in a site's Settings, added to Zoho CRM.</p>
-<div class=card><h2>Add the free-audit form to your website</h2><p class=hint>Paste this where the form should appear (a page builder's "HTML" or "Embed code" block works). It shows a short form, scans the visitor's home page in about 30 seconds, and shows their score with the top problems.</p>
-<textarea readonly onclick="this.select()" style="min-height:70px">{e(snippet)}</textarea>{'' if os.environ.get("APP_URL") else '<small>Set "This app\'s public address" on Connections so the code points to your app.</small>'}
-<small>Limits: 5 audits per visitor per hour, 60 per hour in total. Only public websites can be scanned.</small></div>
-<div class=card><h2>Connect forms you already use</h2><p class=hint>Send submissions from Zoho Forms, Zoho Flow, Zoho SalesIQ, Google Forms or any tool that can call a webhook. Each one is audited (if it has a website, or a business email we can take the website from), saved here, added to Zoho CRM if that's on, and emailed to you. Field names don't need to match: the app finds name, email, phone, website, company and message on its own.</p>
-<label for=hookurl>Your webhook address <small>keep it private: anyone with it can add leads</small></label>
-<input id=hookurl type=text readonly value="{e(hook)}" onclick="this.select()">
-<div class=row><form method=post action="/leads/rotate" onsubmit="return confirm('Make a new address? Forms using the old one will stop sending leads until you update them.')"><button>Make a new address</button></form></div>
-<details style="margin-top:14px"><summary><b>Zoho Forms</b> (direct, no Flow needed)</summary><ol class=hint>
-<li>Open the form, then <b>Integrations</b> under Developer &amp; Automation, then <b>Webhooks</b> and <b>Configure Webhook</b>.</li>
-<li>Paste the address above as the Webhook URL. Content Type: <b>application/json</b>. Authorization: General.</li>
-<li>Under Payload Parameters, add <code>name</code>, <code>email</code>, <code>phone</code> and <code>website</code> and pick the matching form fields (any names work; these are just clearest).</li>
-<li>Save and submit a test entry. It appears in the table below within a minute.</li></ol></details>
-<details><summary><b>Zoho Flow</b> (for SalesIQ, Bookings, CRM web forms and anything else in Flow)</summary><ol class=hint>
-<li>Create a flow with your app's trigger, for example a new Zoho Forms entry or a SalesIQ visitor or chat event.</li>
-<li>Add <b>Logic &gt; Webhooks &gt; Send Webhook</b>. Choose No Authentication, Request <b>POST</b>, and paste the address above as the HTTP URL. Add <code>&amp;source=zoho-flow</code> to the end so leads show where they came from.</li>
-<li>Content-Type <b>JSON</b>. Add body parameters <code>name</code>, <code>email</code>, <code>phone</code>, <code>website</code>, <code>company</code> and <code>message</code>, mapped from the trigger's fields.</li>
-<li>Save, click Test, then turn the flow on.</li></ol></details>
-<details><summary><b>Zoho SalesIQ</b></summary><p class=hint>Easiest through Zoho Flow (above) with the SalesIQ trigger that fires when a visitor leaves their details. SalesIQ's own Workflows can also send a webhook (Data Workflow, Visitor module, <i>visitor.updated</i>): paste the address above with <code>&amp;source=salesiq</code> as the request URL. The app finds the visitor's name, email and phone in SalesIQ's data on its own.</p></details>
-<details><summary><b>Google Forms</b></summary><ol class=hint><li>In the form, open the three-dot menu, then <b>Apps Script</b>. Replace everything with the script below and Save.</li>
-<li>Click Triggers (clock icon), then <b>Add trigger</b>: function <code>onFormSubmit</code>, event source <b>From form</b>, event type <b>On form submit</b>. Approve the permissions.</li>
-<li>Ask for email in the form (or turn on "Collect email addresses"). A website question is optional: without one, the app uses the domain of a business email.</li></ol>
-<textarea readonly onclick="this.select()" style="min-height:190px">{e(gs)}</textarea></details>
-<details><summary><b>Anything else</b> (Zapier, Make, Typeform, HubSpot, your developer)</summary><p class=hint>POST JSON or form data to the address. You can also send the key in an <code>X-Webhook-Token</code> header instead of the URL. Optional: <code>&amp;source=</code> a label for the Leads table, <code>&amp;site=</code> which of your sites the lead belongs to, and <code>&amp;map_website=Your field name</code> (also map_email, map_name, map_phone, map_company, map_message) if a field isn't picked up. The reply is 202 with what was read, or 422 listing the fields it saw when no email was found.</p></details></div>
-<div class="card tw"><div class=row style="justify-content:space-between;margin:0 0 8px"><h2 style="margin:0">{len(rows)} lead{'s' if len(rows) != 1 else ''}</h2>{'<a class=btn href="/leads.csv">Download CSV</a>' if rows else ''}</div>
-{('<table><thead><tr><th>Date / source</th><th>Contact</th><th>Website</th><th>Score</th><th>Top problems</th><th>CRM</th></tr></thead><tbody>' + tr + '</tbody></table>') if rows else '<p class=hint>No leads yet.</p>'}</div>'''
-    return page("Leads", body, "/leads")
-
-
-APPBAR = '''<nav class="bb-nav"><a href="/">All sites</a><a href="/site/__H__/settings">Settings</a><a href="/site/__H__/accounts">Link accounts</a><a href="/site/__H__/pr">PR list</a><a href="/leads">Leads</a>
+APPBAR = '''<nav class="bb-nav"><a href="/">All sites</a><a href="/site/__H__/competitors">Competitors</a><a href="/site/__H__/content">Content briefs</a><a href="/local?site=__H__">Local</a>
+<a href="/site/__H__/settings">Settings</a><a href="/site/__H__/accounts">Link accounts</a><a href="/site/__H__/pr">PR list</a>
 <form method=post action="/site/__H__/scan"><button class="bb-scan">Scan again</button></form></nav>'''
+CLIENT_APPBAR = '''<nav class="bb-nav"><a href="/">Your sites</a><a href="/logout">Sign out</a></nav>'''
 
 
 # ------------------------------------------------------------------------------------------------
@@ -659,9 +724,11 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
-        self.send_header("X-Frame-Options", "DENY")
+        headers = headers or {}
+        if "X-Frame-Options" not in headers:
+            self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
-        for k, v in (headers or {}).items():
+        for k, v in headers.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
@@ -670,12 +737,40 @@ class H(BaseHTTPRequestHandler):
     def redirect(self, to, headers=None):
         self.send("", code=303, headers={"Location": to, **(headers or {})})
 
-    def authed(self):
-        if not os.environ.get("APP_PASSWORD"):
-            return True
+    def user(self):
+        """{"role": "owner"} for you, {"role": "client", ...} for a client login, None if not signed in."""
         ck = self.headers.get("Cookie", "")
-        m = re.search(r"(?:^|;\s*)seo_auth=([0-9a-f]+)", ck)
-        return bool(m and hmac.compare_digest(m.group(1), _token()))
+        m = re.search(r"(?:^|;\s*)seo_auth=([\w.@-]+)", ck)
+        val = m.group(1) if m else ""
+        if not os.environ.get("APP_PASSWORD"):
+            return {"role": "owner"}
+        if val and hmac.compare_digest(val.encode(), _token().encode()):
+            return {"role": "owner"}
+        c = clients.from_cookie(DATA, _app_secret(), val) if val.startswith("c.") else None
+        return {"role": "client", **c} if c else None
+
+    def authed(self):
+        u = self.user()
+        return bool(u and u["role"] == "owner")
+
+    def client_get(self, path, u):
+        """Everything a client can open: their sites list, their sites' reports and report files, sign out."""
+        if path == "/logout":
+            return self.redirect("/login", {"Set-Cookie": "seo_auth=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"})
+        if path == "/":
+            return self.send(client_home_html(u))
+        allowed = set(u.get("sites", []))
+        m = re.match(r"^/site/([\w.-]+)/report$", path)
+        if m and m.group(1) in allowed:
+            fp = os.path.join(report_host_dir(m.group(1)), "latest.html")
+            if os.path.exists(fp):
+                return self.send(open(fp, encoding="utf-8").read().replace("<!--APPNAV-->", CLIENT_APPBAR, 1))
+        m = re.match(r"^/reports/([\w.-]+)/([\w.-]+\.(?:html|csv))$", path)
+        if m and m.group(1) in allowed:
+            fp = os.path.join(report_host_dir(m.group(1)), m.group(2))
+            if os.path.isfile(fp):
+                return self.send(open(fp, "rb").read(), "text/csv" if fp.endswith(".csv") else "text/html; charset=utf-8")
+        return self.send(page("Not available", "<h1>Not available</h1><p>This page isn't part of your account.</p><a href='/'>Your sites</a>", client=u), code=404)
 
     def form(self):
         n = int(self.headers.get("Content-Length", 0) or 0)
@@ -699,20 +794,30 @@ class H(BaseHTTPRequestHandler):
             site = re.sub(r"[^\w.-]", "", (q.get("site") or [""])[0])
             return self.send(seo_leads.WIDGET_JS.replace("__SITE__", site), "application/javascript; charset=utf-8",
                              headers={"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"})
+        m = re.match(r"^/p/([\w-]+)$", path)
+        if m:  # public draft-site link from an intro email (no sign-in; only pages with a share token)
+            r = local_app.public_page(m.group(1))
+            if r:
+                return self.send(r[0], "text/html; charset=utf-8", headers={**r[1], "X-Robots-Tag": "noindex"})
+            return self.send("Not found", "text/plain", 404)
         if path == "/login":
-            return self.send(page("Sign in", f'''<div style="text-align:center;margin:40px 0 22px"><div style='display:inline-block'>{brand.logo(56)}</div><h1 style="margin:14px 0 4px">{e(brand.NAME)}</h1><p class=sub>{e(brand.TAGLINE)}</p></div><form method=post class=card style="max-width:420px;margin:0 auto"><label for=p>Password</label>
-              <input id=p type=password name=password autofocus required><div class=row><button class=primary>Sign in</button></div></form>''', authed=False))
-        if not self.authed():
+            return self.send(login_html())
+        u = self.user()
+        if not u:
             return self.redirect("/login")
+        if u["role"] == "client":
+            return self.client_get(path, u)
         if path == "/logout":
             return self.redirect("/login", {"Set-Cookie": "seo_auth=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"})
         if path == "/":
             return self.send(home_html())
         if path == "/connections":
             return self.send(connections_html())
-        if path == "/leads":
-            return self.send(leads_html())
-        if path.startswith("/local") or path.startswith("/api/local-job/"):
+        if path == "/clients":
+            return self.send(clients_html())
+        if path in ("/leads", "/leads/capture"):
+            return leads_app.get(self, path, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+        if path.startswith(("/local", "/api/local-job/", "/leads/finder")):
             if local_app.get(self, path, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)) is not False:
                 return
         if path == "/leads.csv":
@@ -725,6 +830,10 @@ class H(BaseHTTPRequestHandler):
             if not j:
                 return self.redirect("/")
             return self.send(json.dumps(job_json(j)), "application/json") if m.group(1) == "api/job" else self.send(job_html(j))
+        m = re.match(r"^/site/([\w.-]+)/((?:competitors|content)(?:/[\w/]*)?)$", path)
+        if m and get_cfg(m.group(1)):
+            if research_app.get(self, m.group(1), m.group(2), urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)) is not False:
+                return
         m = re.match(r"^/site/([\w.-]+)/(report|settings|accounts|pr)$", path)
         if m and get_cfg(m.group(1)):
             host, what = m.groups()
@@ -824,13 +933,17 @@ class H(BaseHTTPRequestHandler):
         if path == "/login":
             f = self.form()
             pw = os.environ.get("APP_PASSWORD", "")
-            if pw and hmac.compare_digest(f.get("password", [""])[0].encode(), pw.encode()):
-                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            given, user = f.get("password", [""])[0], (f.get("username", [""])[0] or "").strip().lower()
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            if pw and user in ("", "admin", "owner") and hmac.compare_digest(given.encode(), pw.encode()):
                 return self.redirect("/", {"Set-Cookie": f"seo_auth={_token()}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax{secure}"})
+            if pw and user and user not in ("admin", "owner") and clients.check_password(DATA, user, given):
+                clients.touch(DATA, user)
+                return self.redirect("/", {"Set-Cookie": f"seo_auth={clients.make_cookie(DATA, _app_secret(), user)}; Max-Age={clients.COOKIE_DAYS * 86400}; Path=/; HttpOnly; SameSite=Lax{secure}"})
             time.sleep(1)
-            return self.send(page("Sign in", f'''<div style="text-align:center;margin:40px 0 22px"><div style='display:inline-block'>{brand.logo(56)}</div><h1 style="margin:14px 0 4px">{e(brand.NAME)}</h1><p class=sub>{e(brand.TAGLINE)}</p></div>''' + '<div class="flash err" style="max-width:420px;margin:0 auto 14px">Wrong password.</div><form method=post class=card style="max-width:420px;margin:0 auto"><label for=p>Password</label><input id=p type=password name=password autofocus required><div class=row><button class=primary>Sign in</button></div></form>', authed=False), code=401)
+            return self.send(login_html("Wrong username or password." if clients.load(DATA) else "Wrong password."), code=401)
         if not self.authed():
-            return self.redirect("/login")
+            return self.redirect("/login") if not self.user() else self.send("Not allowed", "text/plain", 403)
         if not self.same_origin():
             return self.send("Bad origin", "text/plain", 403)
         try:
@@ -841,18 +954,37 @@ class H(BaseHTTPRequestHandler):
                     return self.send(home_html('<div class="flash err">Enter a website address like https://www.yoursite.com</div>'))
                 host = new_site(url)
                 return self.redirect(f"/job/{enqueue(host)}")
-            if path.startswith("/local/"):
+            if path.startswith(("/local/", "/leads/finder")):
                 if local_app.post(self, path, f) is not False:
                     return
             if path == "/leads/rotate":
                 webhook_token(rotate=True)
-                return self.redirect("/leads")
+                return self.redirect("/leads/capture")
+            if path.startswith("/leads/"):
+                if leads_app.post(self, path, f) is not False:
+                    return
+            if path in ("/clients", "/clients/delete"):
+                g = lambda k: (f.get(k, [""])[0] or "").strip()
+                if path == "/clients/delete":
+                    clients.delete(DATA, g("username"))
+                    return self.send(clients_html('<div class=flash>Client login removed.</div>'))
+                exists = g("username").lower() in clients.load(DATA)
+                try:
+                    pw = clients.upsert(DATA, g("username"), g("name"), [h for h in f.get("sites", []) if h in list_sites()],
+                                        password=(g("password") if not exists else ("" if g("reset") == "1" else None)))
+                except ValueError as ex:
+                    return self.send(clients_html(f'<div class="flash err">{e(ex)}</div>'))
+                return self.send(clients_html('<div class=flash>Saved.</div>', (g("username").lower(), pw) if pw else None))
             if path == "/connections":
                 try:
                     save_connections(f)
                 except json.JSONDecodeError:
                     return self.send(connections_html('<div class="flash err">The Search Console key must be the whole JSON file. Nothing was saved.</div>'))
                 return self.send(connections_html('<div class=flash>Saved.</div>'))
+            m = re.match(r"^/site/([\w.-]+)/((?:competitors|content)(?:/[\w/]*)?)$", path)
+            if m and get_cfg(m.group(1)):
+                if research_app.post(self, m.group(1), m.group(2), f) is not False:
+                    return
             m = re.match(r"^/site/([\w.-]+)/(scan|settings|accounts|pr|delete)$", path)
             if m and get_cfg(m.group(1)):
                 host, what = m.groups()
@@ -886,6 +1018,8 @@ def main():
         sys.exit("Set APP_PASSWORD before running the app on a public address.")
     apply_secrets()
     local_app.init(sys.modules[__name__])
+    leads_app.init(sys.modules[__name__])
+    research_app.init(sys.modules[__name__], local_app)
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=scheduler, daemon=True).start()
     srv = ThreadingHTTPServer((a.host, a.port), H)
