@@ -54,7 +54,10 @@ KEYS = [
     ("PAGESPEED_API_KEY", "Google PageSpeed Insights key", "Optional; raises the free daily limit"),
     ("SPAMHAUS_DQS_KEY", "Spamhaus DQS key", "Optional, free: lets the Domain health tab check Spamhaus blacklists from cloud servers"),
     ("BING_WEBMASTER_API_KEY", "Bing Webmaster API key", "Bing positions"),
-    ("ZOHO_CLIENT_ID", "Zoho client ID", "PR outlets to Zoho CRM"),
+    ("GBP_CLIENT_ID", "Google Business Profile OAuth client ID", "Insights, scheduled posts and review replies (see Local > Google profile for setup)"),
+    ("GBP_CLIENT_SECRET", "Google Business Profile OAuth client secret", ""),
+    ("GBP_REFRESH_TOKEN", "Google Business Profile refresh token", "From the OAuth Playground, scope business.manage"),
+    ("ZOHO_CLIENT_ID", "Zoho client ID", "Leads and PR outlets to Zoho CRM"),
     ("ZOHO_CLIENT_SECRET", "Zoho client secret", ""),
     ("ZOHO_REFRESH_TOKEN", "Zoho refresh token", ""),
     ("ZOHO_ACCOUNTS_URL", "Zoho accounts URL", "Only if your Zoho is not .com, e.g. https://accounts.zoho.eu"),
@@ -245,6 +248,13 @@ def scheduler():
                 if last and (now - last) < dt.timedelta(days=6):
                     continue
                 enqueue(host, "weekly")
+            for host in list_sites():  # Google posts that are due, and the daily review check
+                try:
+                    apply_secrets()
+                    import local_gbp_app
+                    local_gbp_app.daily(host)
+                except Exception:
+                    traceback.print_exc()
         except Exception:
             traceback.print_exc()
         time.sleep(300)

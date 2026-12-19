@@ -71,7 +71,8 @@ def leads_html(q, flash=""):
         crm_btn = ('<span class="pill good">In Zoho CRM</span>' if in_crm else
                    f'<form method=post action="/leads/{lid}/crm"><button class=primary {"" if (last and zoho) else "disabled"} '
                    f'title="{"Add to Zoho CRM" if last and zoho else ("Add a last name first (Zoho needs one)" if zoho else "Connect Zoho CRM on Connections")}">Add to CRM</button></form>')
-        hook_btn = (f'<form method=post action="/leads/{lid}/webhook"><button {"" if hook else "disabled title=\"Add a webhook address on Connections\""}>Send to webhook</button></form>')
+        hook_attr = "" if hook else 'disabled title="Add a webhook address on Connections"'
+        hook_btn = f'<form method=post action="/leads/{lid}/webhook"><button {hook_attr}>Send to webhook</button></form>'
         score = f' · score {A.score_pill(int(r["score"]))}' if (r.get("score") or "").isdigit() else ""
         site = f'<a href="{e(r["website"] if "//" in (r.get("website") or "") else "https://" + (r.get("website") or ""))}" target=_blank rel=noopener>{e(r.get("website"))}</a>' if r.get("website") else ""
         page = f' · <a href="{e(r["page_url"])}" target=_blank rel=noopener>draft site</a>' if r.get("page_url") else ""
@@ -122,10 +123,11 @@ def capture_html():
     token = A.webhook_token()
     hook = f"{base}/hooks/lead?token={token}" + (f"&site={sites[0]}" if sites else "")
     gs = L.GOOGLE_APPS_SCRIPT.replace("__HOOK_URL__", hook)
+    need_url = "" if os.environ.get("APP_URL") else "<small>Set \"This app's public address\" on Connections so the code points to your app.</small>"
     body = f'''<h1>Leads</h1><p class=sub>Bring leads in from your own website and the forms you already use. Each one lands in Leads, is emailed to you, and can go to Zoho CRM.</p>
 {subnav("/leads/capture")}
 <div class=card><h2>1. Add the free-audit form to your website</h2><p class=hint>Paste this where the form should appear (a page builder's "HTML" or "Embed code" block works). Visitors enter their site and contact details and get a score with their top problems in about 30 seconds.</p>
-<textarea readonly onclick="this.select()" style="min-height:70px">{e(snippet)}</textarea>{'' if os.environ.get("APP_URL") else '<small>Set "This app\'s public address" on Connections so the code points to your app.</small>'}
+<textarea readonly onclick="this.select()" style="min-height:70px">{e(snippet)}</textarea>{need_url}
 <small>Limits: 5 audits per visitor per hour, 60 per hour in total. Only public websites can be scanned.</small></div>
 <div class=card><h2>2. Connect forms you already use</h2><p class=hint>Send submissions from Zoho Forms, Zoho Flow, Zoho SalesIQ, Google Forms or any tool that can call a webhook. Field names don't need to match: the app finds name, email, phone, website, company and message on its own.</p>
 <label for=hookurl>Your webhook address <small>keep it private: anyone with it can add leads</small></label>

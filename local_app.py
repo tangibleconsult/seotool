@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import traceback
@@ -26,6 +27,8 @@ def init(app_module):
     global A
     A = app_module
     os.makedirs(pages_dir(), exist_ok=True)
+    import local_gbp_app
+    local_gbp_app.init(app_module, sys.modules[__name__])
 
 
 def ldir():
@@ -110,8 +113,11 @@ CSS = """<style>.heatmap{height:440px;border-radius:12px;border:1px solid var(--
 .flash.err{border-color:var(--bad)}td form{display:inline;margin:0}td button,td .btn{min-height:34px;padding:4px 12px;font-size:13.5px}</style>"""
 
 
-def tabs(on):
-    return f'<div class=tabs><a href="/local" class="{"on" if on == "heat" else ""}">Rank heatmap</a><a href="/local/finder" class="{"on" if on == "find" else ""}">Businesses without a website</a></div>'
+def tabs(on, site=""):
+    q = f"?site={site}" if site else ""
+    items = [("heat", "/local", "Rank heatmap"), ("profile", "/local/profile", "Google profile"), ("reviews", "/local/reviews", "Reviews"),
+             ("citations", "/local/citations", "Listings (citations)")]
+    return '<div class=tabs>' + "".join(f'<a href="{u}{q}" class="{"on" if k == on else ""}">{t}</a>' for k, u, t in items) + '</div>'
 
 
 def _delta(now, was, lower_better):
@@ -128,7 +134,7 @@ def heatmap_html(site="", flash="", job=""):
     sites = A.list_sites()
     site = site if site in sites else (sites[0] if sites else "")
     key_ok = bool(os.environ.get("GOOGLE_PLACES_API_KEY"))
-    body = [flash, '<h1>Local</h1><p class=sub>See how you rank on Google Maps around your business, and find nearby businesses that still have no website.</p>', CSS, tabs("heat")]
+    body = [flash, '<h1>Local</h1><p class=sub>Everything that decides how you show up on Google Maps: your rank around town, your Google profile, reviews and listings.</p>', CSS, tabs("heat", site)]
     if not sites:
         body.append('<div class=card>Add your website on the Sites page first.</div>')
         return A.page("Local", "".join(body), "/local")
@@ -582,6 +588,9 @@ def get(handler, path, q):
         return handler.send(doc) if doc else handler.redirect("/leads/finder")
     if path == "/local/prospects.csv":
         return handler.send(prospects_csv(), "text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=no-website-businesses.csv"})
+    import local_gbp_app
+    if local_gbp_app.get(handler, path, q) is not False:
+        return
     m = re.match(r"^/api/local-job/([0-9a-f]+)$", path)
     if m:
         return handler.send(json.dumps(job_json(m.group(1))), "application/json")
@@ -612,6 +621,9 @@ def public_page(name_token):
 
 
 def post(handler, path, f):
+    if path.startswith(("/local/profile", "/local/reviews", "/local/citations")):
+        import local_gbp_app
+        return local_gbp_app.post(handler, path, f)
     import urllib.parse as up
     g = lambda k: (f.get(k, [""])[0] or "").strip()
     if path == "/local/sender":
