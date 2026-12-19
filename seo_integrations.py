@@ -12,7 +12,7 @@ Every integration is optional. Each one reports "not connected" with the reason 
   DataForSEO                  paid, pay as you go       env DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD -> Google + Map Pack positions (Standard queue),
                                                         local grid, AI answers, search volume, backlinks
   SerpApi                     paid (small free tier)    env SERPAPI_KEY   -> backlink prospect searches; rank fallback
-  Anthropic (Claude)          paid per use              env ANTHROPIC_API_KEY -> fixes + keyword ideas (Haiku 5.5), monthly trends (Opus 5.5)
+  Anthropic (Claude)          paid per use              env ANTHROPIC_API_KEY -> all writing (rewrites, emails, replies, posts, briefs) on Opus 5.5; AI-answer fallback on Haiku 5.5
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def integrations_status(cfg):
         {"name": "Email (SMTP)", "what": "Alerts for rank drops, new errors, lost links, site down; new-lead emails", "cost": "Free with your mailbox (Zoho Mail works)",
          "connected": bool(os.environ.get("SMTP_HOST") and os.environ.get("ALERT_EMAIL")),
          "setup": "Connections page: SMTP host, port, username, app password, and the address to send alerts to"},
-        {"name": "Anthropic (Claude)", "what": "Rewritten titles and descriptions and keyword ideas (Haiku, low cost), monthly trend research (Opus); AI answer tracking if DataForSEO is not connected", "cost": "Paid per use, well under a cent per page",
+        {"name": "Anthropic (Claude)", "what": "Everything it writes (title and description rewrites, keyword and link ideas, intro emails, review replies, Google posts, content briefs) uses Opus 5.5, the best writing model; AI answer tracking uses Haiku 5.5 if DataForSEO is not connected", "cost": "Paid per use, about 2-3 cents per page rewritten",
          "connected": bool(os.environ.get("ANTHROPIC_API_KEY")) and has("anthropic"),
          "setup": "console.anthropic.com API key; set ANTHROPIC_API_KEY; pip install anthropic; \"ai\": true"},
     ]

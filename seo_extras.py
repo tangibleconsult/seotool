@@ -509,9 +509,10 @@ def ai_keywords(cfg, brand, idx, existing, log=print):
               "(a suggested page title when target_page is empty, else empty string). Do not invent search volumes.")
     try:
         client = anthropic.Anthropic()
-        resp = client.messages.create(  # Haiku 5.5 for routine keyword ideas
-            model="claude-haiku-5-5", max_tokens=16000, system=system,
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        import seo_ai
+        resp = client.beta.messages.create(  # best writing model (seo_ai.WRITING_MODEL)
+            model=seo_ai.WRITING_MODEL, max_tokens=16000, system=system, betas=[seo_ai.FALLBACK_BETA], fallbacks="default",
+            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
             messages=[{"role": "user", "content": json.dumps(prompt, ensure_ascii=False)}])
     except anthropic.AuthenticationError:
         log("  AI keywords skipped: no valid API key.")

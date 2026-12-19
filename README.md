@@ -82,7 +82,7 @@ All of these are optional; the audit always runs without them.
 | OpenStreetMap | No-website finder without any key | Free; only covers businesses volunteers have mapped |
 | DataForSEO | Weekly Google and Map Pack positions from your city, the paid version of the local grid, ChatGPT / Perplexity / Gemini / Google AI Overview tracking, search volume, backlinks, competitor link gap | Pay as you go: about $0.0012 per keyword check, $0.05 per grid keyword, under a cent per AI answer |
 | SerpApi | Backlink prospect searches; rank tracking only if DataForSEO isn't connected | Paid, small free tier |
-| Anthropic (Claude) | Fixes, keyword and link ideas (Haiku 5.5, low cost); this month's trends (Opus 5.5); AI answer tracking if DataForSEO isn't connected | Paid per use |
+| Anthropic (Claude) | Everything it writes: fixes, keyword and link ideas, intro emails, review replies, Google posts, content briefs (all Opus 5.5, the best writing model); AI answer tracking if DataForSEO isn't connected (Haiku 5.5) | Paid per use |
 | Email (SMTP) | Alerts for rank drops, new critical errors, lost links, AI visibility drops, blacklist listings, domain or SSL expiry, and site down; new-lead emails | Free with your mailbox |
 | Spamhaus DQS | Spamhaus blacklist checks when the app runs on a cloud host | Free for low volume |
 | Zoho CRM | One CRM record per PR outlet, with its status shown in the PR tab | Your Zoho plan |

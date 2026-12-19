@@ -1603,10 +1603,11 @@ def ai_rewrite(results, crawler, brand, max_pages=60, log=print):
                             "content": smart_trim(" ".join(p.get("paragraphs", [])), 2500), "word_count": p.get("words", 0)})
         log(f"  Claude is writing fixes for pages {i + 1}-{i + len(chunk)} of {len(targets)}")
         try:
-            # Haiku 5.5: routine rewrites at ~1/50th of Opus cost. No server-side fallback on Haiku; refusals are skipped below.
-            resp = client.messages.create(
-                model="claude-haiku-5-5", max_tokens=16000, system=system,
-                output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+            # The best writing model (Opus 5.5, see seo_ai.py) so suggested copy is never weaker than what's on the page.
+            import seo_ai
+            resp = client.beta.messages.create(
+                model=seo_ai.WRITING_MODEL, max_tokens=16000, system=system, betas=[seo_ai.FALLBACK_BETA], fallbacks="default",
+                output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
                 messages=[{"role": "user", "content": "Pages:\n" + json.dumps(payload, ensure_ascii=False)}],
             )
         except anthropic.AuthenticationError:
