@@ -122,9 +122,12 @@ def topics(docs):
 # ------------------------------------------------------------------------------------------------
 # competitor comparison
 # ------------------------------------------------------------------------------------------------
-def compare(our_docs, competitor_url, log=print, dfs=None, our_host=""):
+COMPETITOR_PAGES = 40
+
+
+def compare(our_docs, competitor_url, log=print, dfs=None, our_host="", services=()):
     log(f"Reading {competitor_url}")
-    their_docs, their_host = crawl_docs(competitor_url, 40, log)
+    their_docs, their_host = crawl_docs(competitor_url, COMPETITOR_PAGES, log)
     ours_t, theirs_t = topics(our_docs), topics(their_docs)
     our_text = " ".join(stem(" ".join(words(d["title"] + " " + d["h1"] + " " + " ".join(d["h2"]) + " " + d["text"][:3000]))) for d in our_docs)
 
@@ -138,6 +141,7 @@ def compare(our_docs, competitor_url, log=print, dfs=None, our_host=""):
         docs = [d for d in their_docs if d["url"] in urls]
         gap.append({"topic": label(st, docs, theirs_t), "pages": len(urls), "example": sorted(urls)[0], "words": n_words})
     gap.sort(key=lambda g: (-g["pages"], -g["words"]))
+    gap_all = {stem(g["topic"]): g["topic"] for g in gap[:400]}  # for topics several competitors share
     # drop phrases contained in a longer gap phrase from the same page
     seen, gap2 = [], []
     for g in gap:
@@ -150,9 +154,13 @@ def compare(our_docs, competitor_url, log=print, dfs=None, our_host=""):
     def profile(docs):
         kinds = Counter(page_kind(d["url"], d) for d in docs)
         return {"pages": len(docs), "avg_words": round(statistics.mean(d["words"] for d in docs)) if docs else 0,
-                "kinds": dict(kinds), "schema": sorted({s for d in docs for s in d["schema"]})[:15]}
+                "kinds": dict(kinds), "schema": sorted({s for d in docs for s in d["schema"]})[:15],
+                "question_pages": sum(any(h.strip().endswith("?") for h in [d["h1"]] + d["h2"]) for d in docs),
+                "schema_pages": sum(bool(d["schema"]) for d in docs)}
+    import seo_scout
     out = {"competitor": their_host, "url": competitor_url, "checked_at": dt.datetime.now().isoformat(timespec="minutes"),
-           "ours": profile(our_docs), "theirs": profile(their_docs), "gap": gap2[:60], "shared": shared, "paid": None}
+           "ours": profile(our_docs), "theirs": profile(their_docs), "gap": gap2[:60], "gap_all": gap_all, "shared": shared, "paid": None,
+           "services": {s: [seo_scout.coverage(our_docs, s), seo_scout.coverage(their_docs, s)] for s in services}}
     if dfs:
         try:
             out["paid"] = paid_compare(dfs, our_host, their_host, log)
