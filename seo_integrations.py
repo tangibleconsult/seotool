@@ -12,7 +12,7 @@ Every integration is optional. Each one reports "not connected" with the reason 
   DataForSEO                  paid, pay as you go       env DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD -> Google + Map Pack positions (Standard queue),
                                                         local grid, AI answers, search volume, backlinks
   SerpApi                     paid (small free tier)    env SERPAPI_KEY   -> backlink prospect searches; rank fallback
-  Anthropic (Claude)          paid per use              env ANTHROPIC_API_KEY -> fixes + keyword ideas (Haiku 5.5), monthly trends (Opus 5.5)
+  Anthropic (Claude)          paid per use              env ANTHROPIC_API_KEY -> all writing (rewrites, emails, replies, posts, briefs) on Opus 5.5; AI-answer fallback on Haiku 5.5
 """
 
 from __future__ import annotations
@@ -80,10 +80,13 @@ def integrations_status(cfg):
         {"name": "Zoho CRM", "what": "Creates and updates a CRM record for each PR outlet and shows its status in the PR tab", "cost": "Uses your Zoho CRM plan",
          "connected": bool((cfg.get("zoho_crm") or {}).get("sync") and os.environ.get("ZOHO_REFRESH_TOKEN")),
          "setup": "api-console.zoho.com > Self Client > scope ZohoCRM.modules.ALL; set ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN; \"zoho_crm\": {\"sync\": true}"},
+        {"name": "Spamhaus DQS", "what": "Lets the Domain health tab check Spamhaus blacklists when the app runs on a cloud host (Spamhaus refuses lookups through public DNS)",
+         "cost": "Free for low volume", "connected": bool(os.environ.get("SPAMHAUS_DQS_KEY")),
+         "setup": "Sign up for the free Data Query Service at spamhaus.com, copy the DQS key, and add it on the Connections page as SPAMHAUS_DQS_KEY"},
         {"name": "Email (SMTP)", "what": "Alerts for rank drops, new errors, lost links, site down; new-lead emails", "cost": "Free with your mailbox (Zoho Mail works)",
          "connected": bool(os.environ.get("SMTP_HOST") and os.environ.get("ALERT_EMAIL")),
          "setup": "Connections page: SMTP host, port, username, app password, and the address to send alerts to"},
-        {"name": "Anthropic (Claude)", "what": "Rewritten titles and descriptions and keyword ideas (Haiku, low cost), monthly trend research (Opus); AI answer tracking if DataForSEO is not connected", "cost": "Paid per use, well under a cent per page",
+        {"name": "Anthropic (Claude)", "what": "Everything it writes (title and description rewrites, keyword and link ideas, intro emails, review replies, Google posts, content briefs) uses Opus 5.5, the best writing model; AI answer tracking uses Haiku 5.5 if DataForSEO is not connected", "cost": "Paid per use, about 2-3 cents per page rewritten",
          "connected": bool(os.environ.get("ANTHROPIC_API_KEY")) and has("anthropic"),
          "setup": "console.anthropic.com API key; set ANTHROPIC_API_KEY; pip install anthropic; \"ai\": true"},
     ]
@@ -286,7 +289,24 @@ def serp_rank(keyword, domain, location, key):
             break
     feats = [k for k in ("ai_overview", "answer_box", "related_questions", "local_results", "knowledge_graph") if data.get(k)]
     competitors = [urllib.parse.urlsplit(r.get("link", "")).netloc.replace("www.", "") for r in data.get("organic_results", [])[:5]]
-    return {"position": organic, "url": url, "map_pack": local, "features": feats, "top_competitors": competitors}
+    ours = lambda link: bool(link) and (urllib.parse.urlsplit(link).netloc.lower().replace("www.", "") in (dom,) or
+                                         urllib.parse.urlsplit(link).netloc.lower().endswith("." + dom))
+    serp = {}
+    ab = data.get("answer_box")
+    if isinstance(ab, dict) and (ab.get("link") or ab.get("snippet")):
+        serp["featured_snippet"] = {"ours": ours(ab.get("link")), "domain": urllib.parse.urlsplit(ab.get("link") or "").netloc.replace("www.", ""), "url": ab.get("link")}
+    if data.get("related_questions"):
+        qs = [{"q": q.get("question"), "ours": ours(q.get("link"))} for q in data["related_questions"] if q.get("question")]
+        serp["people_also_ask"] = {"ours": any(q["ours"] for q in qs), "questions": qs[:8]}
+    if places:
+        serp["local_pack"] = {"ours": bool(local)}
+    if data.get("ai_overview"):
+        refs = (data["ai_overview"] or {}).get("references") or []
+        serp["ai_overview"] = {"ours": any(ours(r.get("link")) for r in refs)}
+    for k in ("inline_videos", "knowledge_graph", "top_stories"):
+        if data.get(k):
+            serp[{"inline_videos": "video"}.get(k, k)] = {"ours": False}
+    return {"position": organic, "url": url, "map_pack": local, "features": feats, "top_competitors": competitors, "serp": serp}
 
 
 # ---- DataForSEO helpers ------------------------------------------------------------------------
@@ -390,7 +410,23 @@ def parse_dfs_serp(res, dom, brand=""):
             aio = {"cited": any(_is_ours(r["url"], dom) for r in refs), "our_urls": [r["url"] for r in refs if _is_ours(r["url"], dom)],
                    "domains": list(dict.fromkeys(r["domain"].replace("www.", "") for r in refs if r.get("domain")))[:10]}
     feats = sorted({it.get("type") for it in items if it.get("type") in ("ai_overview", "featured_snippet", "people_also_ask", "local_pack", "knowledge_graph", "video")})
-    return {"position": organic, "url": url, "map_pack": local, "features": feats, "top_competitors": comps, "ai_overview": aio}
+    serp = {}
+    for it in items:
+        t = it.get("type")
+        if t == "featured_snippet" and "featured_snippet" not in serp:
+            serp["featured_snippet"] = {"ours": _is_ours(it.get("url") or it.get("domain") or "", dom), "domain": (it.get("domain") or "").replace("www.", ""),
+                                        "url": it.get("url")}
+        elif t == "people_also_ask":
+            qs = [{"q": q.get("title"), "ours": any(_is_ours(x.get("url") or x.get("domain") or "", dom) for x in q.get("expanded_element") or [])}
+                  for q in it.get("items") or [] if q.get("title")]
+            serp["people_also_ask"] = {"ours": any(q["ours"] for q in qs), "questions": qs[:8]}
+        elif t == "local_pack":
+            serp.setdefault("local_pack", {"ours": bool(local)})
+        elif t in ("video", "images", "top_stories", "knowledge_graph"):
+            serp.setdefault(t, {"ours": _is_ours(it.get("url") or it.get("domain") or "", dom)})
+    if aio:
+        serp["ai_overview"] = {"ours": aio["cited"]}
+    return {"position": organic, "url": url, "map_pack": local, "features": feats, "top_competitors": comps, "ai_overview": aio, "serp": serp}
 
 
 def dfs_serp_batch(keywords, cfg, dom, brand="", log=print, max_wait=900):

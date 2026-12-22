@@ -485,22 +485,3 @@ def generate_page(b, log=print):
     if "<html" not in text.lower():
         return template_page(b), "template (Claude's answer wasn't a page)"
     return text, f"Claude ({model})"
-
-
-def to_crm(b, page_url="", log=print):
-    """Add the business as a Zoho CRM lead, source 'No-website finder'."""
-    import seo_outreach
-    tok, err = seo_outreach._zoho_token()
-    if not tok:
-        raise RuntimeError(err)
-    rec = {"Company": b.get("name") or "Unknown", "Last_Name": "Owner", "Phone": b.get("phone") or None, "Email": b.get("email") or None,
-           "Lead_Source": "No-website finder", "Street": b.get("address") or None,
-           "Description": "\n".join(x for x in [f"No website found ({b.get('source')}). {b.get('category') or ''}".strip(),
-                                                f"Listing: {b.get('map_url')}" if b.get("map_url") else "",
-                                                f"Draft home page: {page_url}" if page_url else ""] if x)}
-    rec = {k: v for k, v in rec.items() if v}
-    res = seo_outreach._zreq(tok, "POST", "Leads", {"data": [rec]})
-    d = (res.get("data") or [{}])[0]
-    if d.get("code") not in ("SUCCESS", None):
-        raise RuntimeError(d.get("message") or d.get("code"))
-    return (d.get("details") or {}).get("id", "")
