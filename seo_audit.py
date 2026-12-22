@@ -2106,7 +2106,7 @@ SERVE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:720px;margin:48px auto;padding:0 16px}h1{font-size:26px;margin:0 0 4px}p{color:var(--muted);margin:0 0 24px}
 form,.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:20px}
-label{display:block;font-weight:600;margin:0 0 6px}input[type=url],input[type=number]{width:100%;box-sizing:border-box;padding:10px 12px;font:inherit;
+label{display:block;font-weight:600;margin:0 0 6px}input[type=url],input[type=text],input[type=number]{width:100%;box-sizing:border-box;padding:10px 12px;font:inherit;
 border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.row{display:flex;gap:16px;margin-top:14px;align-items:center;flex-wrap:wrap}
 .row>div{flex:1;min-width:140px}button{margin-top:16px;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:11px 20px;font:inherit;font-weight:600;cursor:pointer}
 a{color:var(--accent)}li{margin:4px 0}pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--muted);max-height:300px;overflow:auto}
@@ -2151,7 +2151,7 @@ def serve(port, out_dir, default_max, cfg=None):
                 body = (f"<h1>SEO & AIO Audit</h1><p>Enter your site's address. The tool crawls every page it can find, scores SEO and "
                         f"AI-search readiness, and writes fixes for each issue.</p>"
                         f"<form method=post action=/run><label for=u>Website URL</label>"
-                        f"<input id=u type=url name=url placeholder='https://www.yoursite.com' value='{html.escape((cfg or {}).get('site', '') if 'yoursite' not in (cfg or {}).get('site', '') else '', quote=True)}' required>"
+                        f"<input id=u type=text inputmode=url autocapitalize=none spellcheck=false name=url placeholder='www.yoursite.com' value='{html.escape((cfg or {}).get('site', '') if 'yoursite' not in (cfg or {}).get('site', '') else '', quote=True)}' required>"
                         f"<div class=row><div><label for=m>Max pages</label><input id=m type=number name=max value={default_max} min=1 max=20000></div>"
                         f"<div><label><input type=checkbox name=ai value=1> Write fixes with Claude</label>"
                         f"<small style='color:var(--muted)'>Needs the anthropic package and an API key</small></div></div>"
@@ -2187,6 +2187,8 @@ def serve(port, out_dir, default_max, cfg=None):
             n = int(self.headers.get("Content-Length", 0))
             form = urllib.parse.parse_qs(self.rfile.read(n).decode())
             url = form.get("url", [""])[0].strip()
+            if url and "://" not in url:
+                url = "https://" + url.lstrip("/")
             mx = int(form.get("max", [default_max])[0] or default_max)
             ai = form.get("ai", [""])[0] == "1"
             jid = str(int(time.time() * 1000))

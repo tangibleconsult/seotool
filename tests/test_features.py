@@ -287,3 +287,21 @@ class EmailTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"SMTP_HOST": ""}, clear=False):
             with self.assertRaises(RuntimeError):
                 seo_alerts.send_email("s", "b", to="x@y.com", raise_errors=True)
+
+
+class FullUrlTest(unittest.TestCase):
+    """Addresses can be typed without https://."""
+
+    def test_full_url(self):
+        import app
+        self.assertEqual(app.full_url("www.site.com"), "https://www.site.com")
+        self.assertEqual(app.full_url(" site.com/page "), "https://site.com/page")
+        self.assertEqual(app.full_url("http://site.com"), "http://site.com")
+        self.assertEqual(app.full_url("HTTPS://site.com"), "HTTPS://site.com")
+        self.assertEqual(app.full_url("//site.com"), "https://site.com")
+        self.assertEqual(app.full_url(""), "")
+
+    def test_no_browser_url_check(self):
+        import app
+        self.assertNotIn("<input type=url", app.home_html(""))
+        self.assertIn("inputmode=url", app.home_html(""))
