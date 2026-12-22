@@ -57,10 +57,25 @@ def stem(p):
 # ------------------------------------------------------------------------------------------------
 # page summaries (from a crawl, or one fetched page)
 # ------------------------------------------------------------------------------------------------
+def schema_place(p):
+    """"City, ST" from the address in a page's structured data, or ""."""
+    stack = list(p.get("jsonld") or [])
+    while stack:
+        o = stack.pop(0)
+        if isinstance(o, list):
+            stack += o
+        elif isinstance(o, dict):
+            if isinstance(o.get("addressLocality"), str) and o["addressLocality"].strip():
+                region = o.get("addressRegion")
+                return ", ".join(x.strip() for x in (o["addressLocality"], region) if isinstance(x, str) and x.strip())[:80]
+            stack += [v for v in o.values() if isinstance(v, (dict, list))]
+    return ""
+
+
 def page_doc(p):
     return {"url": p.get("final_url") or p.get("url"), "title": p.get("title") or "", "h1": (p.get("h1s") or [""])[0],
             "h2": [t for lv, t in p.get("headings") or [] if lv in (2, 3)][:30], "words": p.get("words") or 0,
-            "text": " ".join(p.get("paragraphs") or [])[:12000], "schema": p.get("schema_types") or [],
+            "text": " ".join(p.get("paragraphs") or [])[:12000], "schema": p.get("schema_types") or [], "place": schema_place(p),
             "links": [x["url"] for x in p.get("links_out") or [] if x.get("internal")][:300]}
 
 
@@ -228,7 +243,8 @@ def fetch_doc(url):
     parser = seo_audit.PageParser(res["final_url"])
     parser.feed(seo_audit.decode_body(res["body"], res["headers"]))
     p = {"url": url, "final_url": res["final_url"], "title": parser.title, "headings": parser.headings, "h1s": [t for lv, t in parser.headings if lv == 1],
-         "paragraphs": parser.paragraphs, "words": parser.words_main or parser.words_all, "schema_types": [], "links_out": []}
+         "paragraphs": parser.paragraphs, "words": parser.words_main or parser.words_all, "schema_types": [], "links_out": [],
+         "jsonld": seo_audit.parse_jsonld(parser.jsonld_raw)[0]}
     return page_doc(p)
 
 

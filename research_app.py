@@ -79,7 +79,7 @@ def competitors_html(host, q):
     listed = [c for c in cfg.get("competitors") or [] if not str(c).startswith("e.g.")]
     import seo_integrations
     paid = seo_integrations.dfs_ready()
-    body = [_flash(q), f'<h1>Competitors · {e(host)}</h1><p class=sub>Find companies like yours, pick the ones that matter, and see your company next to theirs. Comparing is free: the app reads up to 40 pages of each site. With DataForSEO connected it adds estimated Google traffic and the keywords they rank for that you don\'t (about 5 cents per company).</p>',
+    body = [_flash(q), f'<h1>Competitors · {e(host)}</h1><p class=sub>The app finds companies like yours for you. Tick the ones that matter to see your company next to theirs. Comparing is free: the app reads up to 40 pages of each site. With DataForSEO connected it adds estimated Google traffic and the keywords they rank for that you don\'t (about 5 cents per company).</p>',
             A.site_nav(host, "competitors"), L.CSS]
     for x in (js, j):
         if x:
@@ -121,8 +121,6 @@ def competitors_html(host, q):
 <h3 style="font-size:15px;margin:14px 0 6px">Kinds of pages</h3><div class=tw><table><thead><tr><th>Type</th><th class=num>You</th><th class=num>Them</th></tr></thead><tbody>{krows}</tbody></table></div>
 <p class=hint>Their structured data: {e(", ".join(t["schema"]) or "none")}. Yours: {e(", ".join(o["schema"]) or "none")}.</p>
 <form method=post action="/site/{e(host)}/competitors/delete"><input type=hidden name=dom value="{e(dom)}"><button>Remove</button></form></details>''')
-    if not comps and not j:
-        body.append('<div class=card><p class=hint>No comparisons yet. Find similar companies above and tick the ones to compare, or type a website.</p></div>')
     if not paid:
         body.append('<p class=hint>Connect DataForSEO on <a href="/connections">Connections</a> for traffic estimates and the keyword gap.</p>')
     body.append(L.POLL)
@@ -130,20 +128,25 @@ def competitors_html(host, q):
 
 
 MAX_PICK = 5
+PRE_TICKED = 3  # the best matches start ticked, so the first comparison is one press
 MAX_COLUMNS = 6  # newest comparisons shown side by side
 
 
 def scout_html(host, cfg, scout, comps, busy):
-    """The "Find similar companies" form and its suggestions."""
+    """The suggested companies, and under them what was searched for, so a wrong guess can be corrected."""
+    out = [suggestions_html(host, scout, comps)] if scout.get("searched_at") else []
+    if scout.get("error") and not busy:
+        out.append(f'<div class="flash err">{e(scout["error"])}</div>')
+    if busy and not out:
+        out.append("<div class=card><h2>Companies like yours</h2><p class=hint>Making your list now: working out what you do and where from your site, then looking for similar companies. It takes a minute or two and this page updates by itself.</p></div>")
+    return "".join(out) + search_form_html(host, scout, busy, bool(scout.get("rows")))
+
+
+def search_form_html(host, scout, busy, have_rows):
     import seo_ai
     import seo_integrations
     import seo_local
-    clean = lambda v: "" if str(v or "").startswith("e.g.") else (v or "")
-    addr = (cfg.get("business") or {}).get("address") or {}
-    services = [x for x in cfg.get("services") or [] if clean(x)] or ([clean(cfg.get("industry"))] if clean(cfg.get("industry")) else [])
-    what = scout.get("what") or services
-    where = scout["where"] if scout else clean(cfg.get("location")) or ", ".join(x for x in [addr.get("city"), addr.get("region")] if x)
-    using = ["Google Maps (3 of your 1,000 free searches a month)" if seo_local.places_key() else "OpenStreetMap (free, but it misses many businesses)"]
+    using = ["Google Maps (up to 3 of your 1,000 free searches a month)" if seo_local.places_key() else "OpenStreetMap (free, but it misses many businesses)"]
     if os.environ.get("SERPAPI_KEY") or seo_integrations.dfs_ready():
         using.append("Google results")
     if seo_ai.ready():
@@ -154,38 +157,36 @@ def scout_html(host, cfg, scout, comps, busy):
     if not seo_ai.ready():
         missing.append("the Anthropic key to find companies beyond your area")
     tip = f' Add {" and ".join(missing)} on <a href="/connections">Connections</a>.' if missing else ""
-    out = [f'''<form method=post action="/site/{e(host)}/competitors/scout" class=card><h2>Find similar companies</h2><div class=two>
-<div><label>What your company does <small>one service per line; the first 3 are searched</small></label><textarea name=what required style="min-height:80px" placeholder="bookkeeping&#10;payroll services">{e(chr(10).join(what))}</textarea></div>
-<div><label>Where <small>town or city; leave blank for nationwide</small></label><input type=text name=where value="{e(where)}" placeholder="Hartford, CT"></div></div>
-<div class=row><button class=primary {"disabled" if busy else ""}>{"Search again" if scout else "Find companies"}</button></div><small>Uses {e(", ".join(using))}.{tip}</small></form>''']
-    if not scout:
-        return "".join(out)
-    notes = "".join(f"<p class=hint>{e(x)}</p>" for x in scout.get("skipped") or [])
-    if scout.get("error"):
-        out.append(f'<div class="flash err">{e(scout["error"])}</div>')
-    if not scout.get("searched_at"):
-        return "".join(out)
+    return f'''<details class=card {"" if have_rows or busy else "open"}><summary><b>Not the right companies? Change what it looks for</b></summary>
+<form method=post action="/site/{e(host)}/competitors/scout"><div class=two>
+<div><label>What your company does <small>one service per line; the first 3 are searched</small></label><textarea name=what style="min-height:80px" placeholder="Leave blank to work it out from your site">{e(chr(10).join(scout.get("what") or []))}</textarea></div>
+<div><label>Where <small>town or city; blank searches nationwide</small></label><input type=text name=where value="{e(scout.get("where") or "")}" placeholder="Hartford, CT"></div></div>
+<div class=row><button class=primary {"disabled" if busy else ""}>Search again</button></div><small>Uses {e(", ".join(using))}. The list is made once and kept; it only searches again when you press this.{tip}</small></form></details>'''
+
+
+def suggestions_html(host, scout, comps):
     hidden = set(scout.get("hidden") or [])
     done = {seo_scout.domain(d) for d in comps}
+    notes = "".join(f"<p class=hint>{e(x)}</p>" for x in scout.get("skipped") or [])
     trs = []
-    for r in scout.get("rows") or []:
-        if r["domain"] in hidden:
-            continue
+    for r in [r for r in scout.get("rows") or [] if r["domain"] not in hidden]:
         rating = f'{r["rating"]} <small class=hint>({r.get("reviews") or 0:,})</small>' if r.get("rating") else "—"
         why = "<br>".join(e(w) for w in r["why"][:3])
         offers = f'<div class=hint>Mentions on their home page: {e(", ".join(r["offers"]))}</div>' if r.get("offers") else ""
-        trs.append(f'''<tr><td><input type=checkbox name=pick value="{e(r["domain"])}" aria-label="Pick {e(r["name"])}"></td>
+        tick = "checked" if not done and len(trs) < PRE_TICKED else ""
+        trs.append(f'''<tr><td><input type=checkbox name=pick style="width:auto;min-width:0" value="{e(r["domain"])}" {tick} aria-label="Pick {e(r["name"])}"></td>
 <td><b>{e(r["name"])}</b>{' <span class="pill good">compared</span>' if r["domain"] in done else ""}<div class=hint><a href="{e(r["url"])}" target=_blank rel=noopener>{e(r["domain"])}</a>{" · " + e(r["address"]) if r.get("address") else ""}</div></td>
 <td>{why}{offers}</td><td class=num>{rating}</td></tr>''')
-    head = f'<h2>Companies like yours</h2><p class=hint>Found {e(scout["searched_at"].replace("T", " "))} with {e(", ".join(scout.get("used") or []))}. Directories and big marketplaces are left out.</p>{notes}'
+    looked = f'Looked for <b>{e(", ".join(scout["what"]))}</b> {"in <b>" + e(scout["where"]) + "</b>" if scout.get("where") else "nationwide"}'
+    if scout.get("guessed"):
+        looked += ", worked out from your settings and your site"
+    head = f'<h2>Companies like yours</h2><p class=hint>{looked}. Found {e(scout["searched_at"].replace("T", " "))} with {e(", ".join(scout.get("used") or []))}. Directories and big marketplaces are left out.</p>{notes}'
     if not trs:
-        out.append(f'<div class=card>{head}<p>No matching companies found. Try simpler service words (for example "plumber") or a bigger town nearby.</p></div>')
-        return "".join(out)
-    out.append(f'''<form method=post action="/site/{e(host)}/competitors/compare" class=card>{head}
+        return f'<div class=card>{head}<p>No matching companies found. Try simpler service words (for example "plumber") or a bigger town nearby.</p></div>'
+    return f'''<form method=post action="/site/{e(host)}/competitors/compare" class=card>{head}
 <div class=tw><table><thead><tr><th style="width:1%"></th><th>Company</th><th>Why it's similar</th><th class=num>Google rating</th></tr></thead><tbody>{"".join(trs)}</tbody></table></div>
 <label style="font-weight:400"><input type=checkbox name=track value=1> Also add them to the competitors in Settings, which the link gap and AI answer tracking use</label>
-<div class=row><button class=primary>Compare the ticked ones (up to {MAX_PICK})</button><button formaction="/site/{e(host)}/competitors/hide">Not a competitor: hide</button></div></form>''')
-    return "".join(out)
+<div class=row><button class=primary>Compare the ticked ones (up to {MAX_PICK})</button><button formaction="/site/{e(host)}/competitors/hide">Not a competitor: hide</button></div></form>'''
 
 
 def side_by_side_html(host, comps, scout):
@@ -205,26 +206,41 @@ def side_by_side_html(host, comps, scout):
     return f'<div class=card><h2>Your company side by side</h2>{more}<div class=tw><table><thead><tr><th></th>{head}</tr></thead><tbody>{rows}</tbody></table></div>{gaps}{topics}</div>'
 
 
+def auto_scout(host):
+    """Make the list by itself the first time the page is opened. Searches can cost money, so this never repeats: the saved file,
+    written before the search starts, marks it as done even if it fails."""
+    with L.LOCK:
+        if os.path.exists(os.path.join(rdir(host), "scout.json")):
+            return
+        _save(host, "scout.json", {"auto": True})
+    run_scout(host, "", None)
+
+
 def run_scout(host, what, where):
-    services = [x.strip()[:80] for x in what.splitlines() if x.strip()][:8]
-    if not services:
-        raise ValueError("Say what your company does, one service per line.")
+    """Search for similar companies in the background. Blank "what" is worked out from Settings and the site; so is where=None."""
     if L.busy("scout", host):
         return
-    where = re.sub(r"\s+", " ", where).strip()[:80]
+    asked = [x.strip()[:80] for x in what.splitlines() if x.strip()][:8]
+    where = None if where is None else re.sub(r"\s+", " ", where).strip()[:80]
     cfg = A.get_cfg(host) or {}
 
     def work(log):
-        old = _load(host, "scout.json", {})
+        services, place = asked, where
         try:
             docs = seo_research.load_index(A.REPORTS, host) or []
-            res = seo_scout.find_similar(host, cfg, services, where, docs, log)
+            if not asked or where is None:
+                docs = docs or our_docs(host, log)
+                g_services, g_place = seo_scout.guess_business(cfg, docs, log)
+                services, place = asked or g_services, g_place if where is None else where
+                if not services:
+                    raise RuntimeError("Couldn't tell from your site what your company does. Type it in below and press Search again.")
+            res = seo_scout.find_similar(host, cfg, services, place, docs, log)
         except Exception as ex:  # keep the last results, and show what went wrong on the page
             with L.LOCK:
-                _save(host, "scout.json", {**_load(host, "scout.json", old), "what": services, "where": where, "error": str(ex)[:400]})
+                _save(host, "scout.json", {**_load(host, "scout.json", {}), **({"what": services, "where": place or ""} if services else {}), "error": str(ex)[:400]})
             raise
         with L.LOCK:
-            _save(host, "scout.json", {**res, "hidden": _load(host, "scout.json", {}).get("hidden") or []})
+            _save(host, "scout.json", {**res, "guessed": not asked, "hidden": _load(host, "scout.json", {}).get("hidden") or []})
     L.start("scout", work, key=host, label="Finding similar companies")
 
 
@@ -372,6 +388,8 @@ def run_brief(host, keyword, urls):
 # ------------------------------------------------------------------------------------------------
 def get(handler, host, rest, q):
     if rest == "competitors":
+        if handler.command == "GET":
+            auto_scout(host)
         return handler.send(competitors_html(host, q))
     if rest == "content":
         return handler.send(content_html(host, q))

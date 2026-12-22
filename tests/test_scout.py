@@ -90,6 +90,38 @@ class ScoutTest(unittest.TestCase):
         self.assertFalse(seo_scout.is_company_site("https://sheltonct.gov"))
 
 
+class GuessTest(unittest.TestCase):
+    SITE = [doc("https://acme.com/", "Acme Plumbing | Plumbers in Shelton, CT", "Welcome"),
+            doc("https://acme.com/services/drains", "Drain Cleaning | Acme", "Drain Cleaning in Shelton"),
+            doc("https://acme.com/services", "Services | Acme", "Our Services"),
+            doc("https://acme.com/services/heaters", "x", "Water Heater Repair", text="Visit us in Derby, CT or Shelton, CT.")]
+
+    def test_reads_services_and_place_from_the_site_without_any_key(self):
+        with mock.patch.dict(os.environ, NO_KEYS):
+            self.assertEqual(seo_scout.guess_business({}, self.SITE, quiet), (["drain cleaning", "water heater repair"], "Shelton, CT"))
+
+    def test_settings_win(self):
+        cfg = {"services": ["roofing"], "business": {"address": {"city": "Hartford", "region": "CT"}}}
+        self.assertEqual(seo_scout.guess_business(cfg, self.SITE, quiet), (["roofing"], "Hartford, CT"))
+
+    def test_home_page_title_when_there_are_no_service_pages(self):
+        self.assertEqual(seo_scout.services_from_docs(self.SITE[:1], "Acme", "Shelton, CT"), ["plumbing"])
+        home = {**self.SITE[0], "url": "https://acmeplumbing.com/"}  # no business name in Settings
+        self.assertEqual(seo_scout.services_from_docs([home], "", "Shelton, CT"), ["plumbers"])
+
+    def test_address_from_structured_data(self):
+        p = {"jsonld": [{"@type": "LocalBusiness", "address": {"addressLocality": "Milford", "addressRegion": "CT"}}]}
+        self.assertEqual(seo_research.page_doc(p)["place"], "Milford, CT")
+        self.assertEqual(seo_scout.place_from_docs(self.SITE + [{**self.SITE[0], "place": "Milford, CT"}]), "Milford, CT")
+
+    def test_claude_fills_only_what_settings_leave_blank(self):
+        reply = types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text='{"services": ["drain cleaning"], "place": "Derby, CT"}')])
+        with mock.patch.object(seo_ai, "ready", lambda: True), mock.patch.object(seo_ai, "create", lambda log, **k: reply):
+            self.assertEqual(seo_scout.guess_business({"location": "Shelton, CT"}, self.SITE, quiet), (["drain cleaning"], "Shelton, CT"))
+        with mock.patch.object(seo_ai, "ready", lambda: True), mock.patch.object(seo_ai, "create", lambda log, **k: None):
+            self.assertEqual(seo_scout.guess_business({}, self.SITE, quiet)[1], "Shelton, CT")
+
+
 class SideBySideTest(unittest.TestCase):
     def test_coverage(self):
         docs = [doc("/", "Acme", text="We also do sump pumps."), doc("/d", "Drain Cleaning in Shelton")]
