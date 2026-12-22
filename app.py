@@ -247,8 +247,35 @@ def worker():
                 JOBS.pop(x["id"], None)
 
 
+WEEKLY_TRIES, WEEKLY_RETRY = 3, dt.timedelta(hours=1)
+
+
+def weekly_try(host, now):
+    """True if a due weekly scan may start now, and counts the try. A failed scan leaves no history entry, so without this it
+    would start again on every scheduler pass. Kept on disk so a restart doesn't reset the count."""
+    with LOCK:
+        if any(j["host"] == host and j["status"] in ("queued", "running") for j in JOBS.values()):
+            return False
+    p = os.path.join(report_host_dir(host), "weekly_tries.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            t = json.load(f)
+        tries, last = (int(t["tries"]), dt.datetime.fromisoformat(t["last"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        tries, last = 0, None
+    if last and last.date() == now.date():
+        if tries >= WEEKLY_TRIES or now - last < WEEKLY_RETRY:
+            return False
+    else:
+        tries = 0
+    os.makedirs(report_host_dir(host), exist_ok=True)
+    _write_json(p, {"tries": tries + 1, "last": now.isoformat(timespec="seconds")})
+    return True
+
+
 def scheduler():
-    """Weekly scans: each site runs on its chosen day, at or after its hour (server local time, TZ env)."""
+    """Weekly scans: each site runs on its chosen day, at or after its hour (server local time, TZ env).
+    A failed scan is tried again an hour later, up to 3 tries that day."""
     while True:
         try:
             now = dt.datetime.now()
@@ -264,7 +291,8 @@ def scheduler():
                 last = dt.datetime.fromisoformat(h[-1]["date"]) if h else None
                 if last and (now - last) < dt.timedelta(days=6):
                     continue
-                enqueue(host, "weekly")
+                if weekly_try(host, now):
+                    enqueue(host, "weekly")
             for host in list_sites():  # Google posts that are due, and the daily review check
                 try:
                     apply_secrets()
