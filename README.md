@@ -61,7 +61,10 @@ To switch on the optional connections, run `pip install -r requirements.txt`. Th
 - **Link accounts / PR list (per site):** these are editable tables.
   - Never type a password: keep passwords in a password manager and write the entry's name under "Password saved in".
   - Paste the page where your link appears, and every scan checks that it's still there.
-- **Competitors (per site):** add a competitor's address. It is crawled the same way and compared with you: pages, words, topics they cover that you don't, schema, speed and AI-readiness. With DataForSEO connected you also see their ranking keywords and traffic estimate.
+- **Competitors (per site):**
+  - **Companies like yours:** the first time you open the page it makes the list by itself. It takes what you do and where from Settings, or works them out from your site, then searches Google Maps (or OpenStreetMap without a Places key), plus Google results and Claude's web search when those are connected. Each site is opened to check it loads and which of your services it mentions. The list is kept, so nothing is searched again until you press **Search again**, where you can also correct what it looks for. Hide the ones that aren't competitors.
+  - **Side by side:** press Compare (the best three start ticked; pick up to 5). One table shows your company next to them: pages, words per page, service, location and blog pages, structured data, Google rating, and which of your services each has a page for. Below it is where they're ahead and the topics several of them cover that you don't.
+  - **Details for each:** topics they cover that you don't, kinds of pages and schema. With DataForSEO connected you also see their ranking keywords and traffic estimate.
 - **Content briefs (per site):** enter a search. The app reads the pages that rank for it and writes a brief (outline, questions to answer, terms to use, length). Paste your draft or a page address to grade it against the brief.
 - **Report:** four groups. **Fix** (fix list, site-wide fixes, pages, internal link suggestions, speed, since last scan), **Rankings** (positions, search features such as snippets, People Also Ask and AI Overviews, AI answers, trends, keywords), **Local & trust** and **Backlinks**. Score trend sits below.
 - **Local:** four tabs.
@@ -86,11 +89,11 @@ All of these are optional; the audit always runs without them.
 | Bing Webmaster Tools | Bing positions (Bing feeds Copilot and ChatGPT search) | Free |
 | Google PageSpeed Insights | Mobile speed and Core Web Vitals | Free; a key raises the limit |
 | Google Trends | Rising searches (unofficial) | Free |
-| Google Places API (New) | Local rank heatmap, competitor names, and Google results in the no-website finder | Heatmap search is free with no cap (IDs-only Text Search). 5,000 free name look-ups and 1,000 free business searches a month. Google needs billing on the project even for free use |
-| OpenStreetMap | No-website finder without any key | Free; only covers businesses volunteers have mapped |
+| Google Places API (New) | Local rank heatmap, competitor names, the competitor scout, and Google results in the no-website finder | Heatmap search is free with no cap (IDs-only Text Search). 5,000 free name look-ups and 1,000 free business searches a month. Google needs billing on the project even for free use |
+| OpenStreetMap | No-website finder and competitor scout without any key | Free; only covers businesses volunteers have mapped |
 | DataForSEO | Weekly Google and Map Pack positions from your city, the paid version of the local grid, ChatGPT / Perplexity / Gemini / Google AI Overview tracking, search volume, backlinks, competitor link gap | Pay as you go: about $0.0012 per keyword check, $0.05 per grid keyword, under a cent per AI answer |
 | SerpApi | Backlink prospect searches; rank tracking only if DataForSEO isn't connected | Paid, small free tier |
-| Anthropic (Claude) | Everything it writes: fixes, keyword and link ideas, intro emails, review replies, Google posts, content briefs (all Opus 5.5, the best writing model); AI answer tracking if DataForSEO isn't connected (Haiku 5.5) | Paid per use |
+| Anthropic (Claude) | Everything it writes: fixes, keyword and link ideas, intro emails, review replies, Google posts, content briefs, and the competitor scout's web search (all Opus 5.5, the best writing model); AI answer tracking if DataForSEO isn't connected (Haiku 5.5) | Paid per use |
 | Email (SMTP) | Alerts for rank drops, new critical errors, lost links, AI visibility drops, blacklist listings, domain or SSL expiry, and site down; new-lead emails | Free with your mailbox |
 | Spamhaus DQS | Spamhaus blacklist checks when the app runs on a cloud host | Free for low volume |
 | Zoho CRM | Leads sent with Add to CRM, and one CRM record per PR outlet | Your Zoho plan |

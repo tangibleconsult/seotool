@@ -57,10 +57,25 @@ def stem(p):
 # ------------------------------------------------------------------------------------------------
 # page summaries (from a crawl, or one fetched page)
 # ------------------------------------------------------------------------------------------------
+def schema_place(p):
+    """"City, ST" from the address in a page's structured data, or ""."""
+    stack = list(p.get("jsonld") or [])
+    while stack:
+        o = stack.pop(0)
+        if isinstance(o, list):
+            stack += o
+        elif isinstance(o, dict):
+            if isinstance(o.get("addressLocality"), str) and o["addressLocality"].strip():
+                region = o.get("addressRegion")
+                return ", ".join(x.strip() for x in (o["addressLocality"], region) if isinstance(x, str) and x.strip())[:80]
+            stack += [v for v in o.values() if isinstance(v, (dict, list))]
+    return ""
+
+
 def page_doc(p):
     return {"url": p.get("final_url") or p.get("url"), "title": p.get("title") or "", "h1": (p.get("h1s") or [""])[0],
             "h2": [t for lv, t in p.get("headings") or [] if lv in (2, 3)][:30], "words": p.get("words") or 0,
-            "text": " ".join(p.get("paragraphs") or [])[:12000], "schema": p.get("schema_types") or [],
+            "text": " ".join(p.get("paragraphs") or [])[:12000], "schema": p.get("schema_types") or [], "place": schema_place(p),
             "links": [x["url"] for x in p.get("links_out") or [] if x.get("internal")][:300]}
 
 
@@ -122,9 +137,12 @@ def topics(docs):
 # ------------------------------------------------------------------------------------------------
 # competitor comparison
 # ------------------------------------------------------------------------------------------------
-def compare(our_docs, competitor_url, log=print, dfs=None, our_host=""):
+COMPETITOR_PAGES = 40
+
+
+def compare(our_docs, competitor_url, log=print, dfs=None, our_host="", services=()):
     log(f"Reading {competitor_url}")
-    their_docs, their_host = crawl_docs(competitor_url, 40, log)
+    their_docs, their_host = crawl_docs(competitor_url, COMPETITOR_PAGES, log)
     ours_t, theirs_t = topics(our_docs), topics(their_docs)
     our_text = " ".join(stem(" ".join(words(d["title"] + " " + d["h1"] + " " + " ".join(d["h2"]) + " " + d["text"][:3000]))) for d in our_docs)
 
@@ -138,6 +156,7 @@ def compare(our_docs, competitor_url, log=print, dfs=None, our_host=""):
         docs = [d for d in their_docs if d["url"] in urls]
         gap.append({"topic": label(st, docs, theirs_t), "pages": len(urls), "example": sorted(urls)[0], "words": n_words})
     gap.sort(key=lambda g: (-g["pages"], -g["words"]))
+    gap_all = {stem(g["topic"]): g["topic"] for g in gap[:400]}  # for topics several competitors share
     # drop phrases contained in a longer gap phrase from the same page
     seen, gap2 = [], []
     for g in gap:
@@ -150,9 +169,13 @@ def compare(our_docs, competitor_url, log=print, dfs=None, our_host=""):
     def profile(docs):
         kinds = Counter(page_kind(d["url"], d) for d in docs)
         return {"pages": len(docs), "avg_words": round(statistics.mean(d["words"] for d in docs)) if docs else 0,
-                "kinds": dict(kinds), "schema": sorted({s for d in docs for s in d["schema"]})[:15]}
+                "kinds": dict(kinds), "schema": sorted({s for d in docs for s in d["schema"]})[:15],
+                "question_pages": sum(any(h.strip().endswith("?") for h in [d["h1"]] + d["h2"]) for d in docs),
+                "schema_pages": sum(bool(d["schema"]) for d in docs)}
+    import seo_scout
     out = {"competitor": their_host, "url": competitor_url, "checked_at": dt.datetime.now().isoformat(timespec="minutes"),
-           "ours": profile(our_docs), "theirs": profile(their_docs), "gap": gap2[:60], "shared": shared, "paid": None}
+           "ours": profile(our_docs), "theirs": profile(their_docs), "gap": gap2[:60], "gap_all": gap_all, "shared": shared, "paid": None,
+           "services": {s: [seo_scout.coverage(our_docs, s), seo_scout.coverage(their_docs, s)] for s in services}}
     if dfs:
         try:
             out["paid"] = paid_compare(dfs, our_host, their_host, log)
@@ -220,7 +243,8 @@ def fetch_doc(url):
     parser = seo_audit.PageParser(res["final_url"])
     parser.feed(seo_audit.decode_body(res["body"], res["headers"]))
     p = {"url": url, "final_url": res["final_url"], "title": parser.title, "headings": parser.headings, "h1s": [t for lv, t in parser.headings if lv == 1],
-         "paragraphs": parser.paragraphs, "words": parser.words_main or parser.words_all, "schema_types": [], "links_out": []}
+         "paragraphs": parser.paragraphs, "words": parser.words_main or parser.words_all, "schema_types": [], "links_out": [],
+         "jsonld": seo_audit.parse_jsonld(parser.jsonld_raw)[0]}
     return page_doc(p)
 
 
