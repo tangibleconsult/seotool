@@ -113,6 +113,21 @@ def webhook_token(rotate=False):
     return s["WEBHOOK_TOKEN"]
 
 
+def full_url(u):
+    """Accepts www.site.com or site.com/page and returns https://www.site.com (http:// and https:// are kept as typed)."""
+    u = (u or "").strip()
+    if not u:
+        return ""
+    if u.startswith("//"):
+        return "https:" + u
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", u, re.I) and not u.lower().startswith(("mailto:", "tel:")):
+        return "https://" + u
+    return u
+
+
+URL_INPUT = 'type=text inputmode=url autocapitalize=none autocorrect=off spellcheck=false'
+
+
 def host_of(url):
     u = url.strip()
     if "//" not in u:
@@ -155,7 +170,7 @@ def new_site(url):
     if get_cfg(host):
         return host
     tpl = json.loads(json.dumps(seo_extras.CONFIG_TEMPLATE))
-    tpl["site"] = url if "//" in url else "https://" + url
+    tpl["site"] = full_url(url)
     tpl["search_console"] = {"property": f"sc-domain:{host}", "credentials_file": "gsc-service-account.json"}
     tpl["schedule"] = {"weekly": True, "day": "Monday", "hour": 7}
     save_cfg(host, tpl)
@@ -431,7 +446,7 @@ def home_html(flash=""):
 <li><b>Work the report</b> from the top: the Fix list is sorted by impact.</li>
 <li><b>Connect</b> Search Console, Google Business Profile and the others on Settings when you want real rankings and more.</li></ol></div>''')
     return page("Sites", f'''{flash}<h1>{"Your sites" if cards else "Scan a website"}</h1><p class=sub>Enter an address and press Scan. The tool finds every page on its own, checks SEO, AI-search readiness, local, trust, speed and links, and writes the fixes. Every site you add is scanned again automatically each week.</p>
-      <form class="card scan" method=post action="/scan"><input type=url name=url placeholder="https://www.yoursite.com" required aria-label="Website address"><button class=primary>Scan</button></form>
+      <form class="card scan" method=post action="/scan"><input {URL_INPUT} name=url placeholder="www.yoursite.com" required aria-label="Website address"><button class=primary>Scan</button></form>
       {steps}{('<div class=grid>' + "".join(cards) + "</div>") if cards else ""}''', "/")
 
 
@@ -489,7 +504,7 @@ def settings_html(host, flash=""):
 <div><label>Extra seed keywords <small>optional</small></label><textarea name=seed_keywords>{e(_lines(c.get('seed_keywords')))}</textarea></div>
 </div></div>
 <div class=card><h2>Scan</h2><div class=two>
-<div><label>Website address</label><input type=url name=site value="{e(c.get('site'))}" required></div>
+<div><label>Website address</label><input {URL_INPUT} name=site value="{e(c.get('site'))}" required></div>
 <div><label>Max pages per scan</label><input type=number name=max_pages min=1 max=20000 value="{e(c.get('max_pages', 1000))}"></div>
 <div><label><input type=checkbox name=weekly value=1 {'checked' if sch.get('weekly') else ''}> Scan automatically every week</label>
 <select name=day aria-label="Day">{sel(WEEKDAYS, sch.get('day', 'Monday'))}</select></div>
@@ -508,7 +523,7 @@ def settings_html(host, flash=""):
 <div><label>ZIP / postal code</label><input type=text name=a_postal value="{e(a.get('postal_code'))}"></div>
 <div><label>Hours <small>one line each, like "Monday, Tuesday: 09:00-17:00"</small></label><textarea name=hours>{e(hours)}</textarea></div>
 <div><label>Service areas <small>one per line</small></label><textarea name=service_areas>{e(_lines(cl(b.get('service_areas'))))}</textarea></div>
-<div><label>Google Business Profile link</label><input type=text name=gbp_url value="{e(b.get('gbp_url'))}"></div>
+<div><label>Google Business Profile link</label><input {URL_INPUT} name=gbp_url value="{e(b.get('gbp_url'))}"></div>
 <div><label>Other profiles <small>LinkedIn, Facebook, Yelp; one per line</small></label><textarea name=profiles>{e(_lines(b.get('profiles')))}</textarea></div>
 <div><label>Schema type</label><input type=text name=schema_type value="{e(b.get('schema_type') or 'LocalBusiness')}" placeholder="ProfessionalService, Plumber, LegalService…"></div>
 <div><label>Rank-tracking city <small>blank uses Main location</small></label><input type=text name=serp_location value="{e(clean(b.get('serp_location')))}" placeholder="Denver, CO"></div>
@@ -562,7 +577,7 @@ def save_settings(host, f):
     c = raw_cfg(host)
     g = lambda k, d="": (f.get(k, [d])[0] or "").strip()
     ls = lambda k: [x.strip() for x in g(k).splitlines() if x.strip()]
-    c["site"] = g("site") or c.get("site")
+    c["site"] = full_url(g("site")) or c.get("site")
     c["max_pages"] = int(g("max_pages") or 1000)
     c["schedule"] = {"weekly": g("weekly") == "1", "day": g("day", "Monday"), "hour": int(g("hour") or 7)}
     c["ai"] = g("ai") == "1"
@@ -573,7 +588,7 @@ def save_settings(host, f):
     for k in ("services", "tracked_keywords", "competitors", "seed_keywords"):
         c[k] = ls(k)
     b = c.get("business") or {}
-    b.update(name=g("b_name"), phone=g("b_phone"), gbp_url=g("gbp_url"), schema_type=g("schema_type") or "LocalBusiness",
+    b.update(name=g("b_name"), phone=g("b_phone"), gbp_url=full_url(g("gbp_url")), schema_type=g("schema_type") or "LocalBusiness",
              serp_location=g("serp_location"), service_areas=ls("service_areas"), profiles=ls("profiles"), hours=parse_hours(g("hours")))
     b["address"] = {**(b.get("address") or {}), "street": g("a_street"), "city": g("a_city"), "region": g("a_region"), "postal_code": g("a_postal")}
     c["business"] = b
@@ -625,7 +640,7 @@ def save_connections(f):
         elif v:
             if k == "GSC_CREDENTIALS_JSON":
                 json.loads(v)  # validate
-            s[k] = v
+            s[k] = full_url(v) if k in ("APP_URL", "LEAD_WEBHOOK_URL") else v
     _write_json(SECRETS, s, private=True)
     apply_secrets()
 
@@ -692,6 +707,9 @@ def save_csv(host, kind, f):
         if f.get(f"del_{i}", [""])[0] == "1":
             continue
         r = {c: (f.get(f"r{i}_{c}", [""])[0] or "").strip() for c in cols}
+        for c in cols:
+            if c in ("url", "live_link_url", "submit_url", "website") and r[c]:
+                r[c] = full_url(r[c])
         key = r.get("site") or r.get("outlet") or r.get("url")
         if key:
             out.append(r)

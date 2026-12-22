@@ -187,6 +187,7 @@ def after_new(lead):
 def post(handler, path, f):
     if path == "/leads/new":
         row = {k: _form_val(f, k) for k in EDITABLE}
+        row["website"] = A.full_url(row["website"])
         if not (row["last_name"] or row["first_name"] or row["company"] or row["email"]):
             return _back(handler, err="Give the lead at least a name, company or email.")
         import datetime as dt
@@ -204,7 +205,9 @@ def post(handler, path, f):
     if not lead:
         return _back(handler, err="That lead no longer exists.")
     if what == "save":
-        seo_leads.update_lead(A.DATA, lid, {k: _form_val(f, k) for k in EDITABLE})
+        row = {k: _form_val(f, k) for k in EDITABLE}
+        row["website"] = A.full_url(row["website"])
+        seo_leads.update_lead(A.DATA, lid, row)
         return _back(handler, lid, ok="Saved.")
     if what == "delete":
         seo_leads.delete_lead(A.DATA, lid)

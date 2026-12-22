@@ -108,7 +108,7 @@ def profile_html(q):
 <div><label>Type</label><select name=type>{"".join(f'<option value={k}{" selected" if k == p.get("type") else ""}>{v}</option>' for k, v in seo_gbp.POST_TYPES.items())}</select></div>
 <div style="grid-column:1/-1"><label>Text <small>up to 1,500 characters</small></label><textarea name=text maxlength=1500 style="font-family:inherit;min-height:140px">{e(p["text"])}</textarea></div>
 <div><label>Button</label><select name=cta>{"".join(f'<option value="{c}"{" selected" if c == p.get("cta") else ""}>{c.replace("_", " ").title() or "None"}</option>' for c in seo_gbp.CTAS)}</select></div>
-<div><label>Button link</label><input type=text name=url value="{e(p.get("url") or "")}" placeholder="https://"></div>
+<div><label>Button link</label><input type=text name=url value="{e(p.get("url") or "")}" placeholder="www.yoursite.com/page"></div>
 <div><label>Photo URL <small>optional, a public image link</small></label><input type=text name=image_url value="{e(p.get("image_url"))}"></div>
 <div><label>Publish at <small>blank = keep as draft</small></label><input type=datetime-local name=when value="{e((p.get("when") or "")[:16])}"></div>
 {f'<div class="flash err" style="grid-column:1/-1">{e(p["error"])}</div>' if p.get("error") else ""}
@@ -269,7 +269,7 @@ def post(handler, path, f):
             p = next((x for x in seo_gbp.posts(sd) if x["id"] == g("id")), {}) if g("id") else {}
             when = g("when")
             p.update(title=g("title") or p.get("title", ""), text=(f.get("text", [""])[0] or "").strip() or p.get("text", ""), type=g("type") or p.get("type") or "STANDARD",
-                     cta=g("cta") if "cta" in f else p.get("cta", ""), url=g("url") if "url" in f else p.get("url", ""), image_url=g("image_url") if "image_url" in f else p.get("image_url", ""))
+                     cta=g("cta") if "cta" in f else p.get("cta", ""), url=A.full_url(g("url")) if "url" in f else p.get("url", ""), image_url=A.full_url(g("image_url")) if "image_url" in f else p.get("image_url", ""))
             if p.get("url") and not p["url"].startswith("https://"):
                 return back(err="The button link must start with https://")
             if p.get("status") != "Published":
@@ -313,7 +313,7 @@ def post(handler, path, f):
             p = A.csv_path(site, "accounts")
             if not os.path.exists(p):
                 A.seed_csv(site, "accounts")
-            seo_citations.set_status(p, seo_outreach.ACCOUNT_COLS, g("name"), g("url"), g("status") or "To do", g("listing"))
+            seo_citations.set_status(p, seo_outreach.ACCOUNT_COLS, g("name"), g("url"), g("status") or "To do", A.full_url(g("listing")))
             return back(f"{g('name')}: {g('status')}.")
     except Exception as ex:
         return back(err=str(ex)[:300])
